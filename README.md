@@ -9,7 +9,9 @@
 
 ### 固件简介
 
-本仓库基于 [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed)（上游提交 `475b6b67ca` / Linux `6.18.60`），面向 **Gemtek XR1710G**（Airoha AN7581 四核 A53 + MediaTek MT7996 三频 Wi-Fi 7 + 双 10GbE RTL8261BE）打造的**永久纯 AP（Pure-AP-Only）高吞吐二层无线桥接基线固件**：
+本项目面向 **Gemtek XR1710G** 独立维护 **ImmortalWrt Pure-AP Wi-Fi 7 固件**，专注于高吞吐、低 CPU 占用的有线与无线二层桥接。设备采用 Airoha AN7581 四核 A53、MediaTek MT7996 三频 Wi-Fi 7 和双 10GbE RTL8261BE；项目提供固件发布、源码、配置、实测报告及刷写指南。
+
+项目基于 [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) 的上游提交 `475b6b67ca`（Linux `6.18.60`），并在此基础上维护纯 AP 配置、硬件卸载、无线驱动修复和稳定性改进。
 
 - **预编译固件下载**：见本仓库 [Releases (`xr1710g-pure-ap-phaseJ-v2-20261126`)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126)（`.itb` `20.54 MiB` / `21,532,993` bytes，`SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`）。
 - **Phase J (`P0+P1`) 在 Phase G 峰值吞吐引擎基础上新增的稳定性与诊断加固**：
@@ -183,7 +185,9 @@ make -j$(nproc) world
 
 ### Overview
 
-This repository maintains a **Pure-AP-Only Wi-Fi 7 baseline** for the **Gemtek XR1710G** (Airoha AN7581 quad-core A53 + MediaTek MT7996 tri-band Wi-Fi 7 + dual 10GbE RTL8261BE), derived from [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) (`475b6b67ca`, Linux `6.18.60`).
+This project independently maintains **ImmortalWrt Pure-AP Wi-Fi 7 firmware** for the **Gemtek XR1710G**, focusing on high-throughput wired and wireless Layer 2 bridging with low CPU usage. The device combines an Airoha AN7581 quad-core A53, MediaTek MT7996 tri-band Wi-Fi 7 and dual 10GbE RTL8261BE. This repository provides firmware releases, source, configuration, benchmarks and flashing instructions.
+
+The project builds on [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) at commit `475b6b67ca` (Linux `6.18.60`), with maintained Pure-AP configuration, hardware offload, wireless driver fixes and stability improvements.
 
 Prebuilt firmware & checksums are published under [Releases (`xr1710g-pure-ap-phaseJ-v2-20261126`)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) (`20.54 MiB` / `21,532,993` bytes, `SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`).
 
