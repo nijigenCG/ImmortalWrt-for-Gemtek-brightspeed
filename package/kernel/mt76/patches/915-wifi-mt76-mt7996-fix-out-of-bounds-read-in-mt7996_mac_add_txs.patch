@@ -1,0 +1,35 @@
+From 2c2445659a95a09d7a00ff172d88962bb789af50 Mon Sep 17 00:00:00 2001
+From: Maoyi Xie <maoyixie.tju@gmail.com>
+Date: Wed, 2 Dec 2026 09:01:30 +0800
+Subject: [PATCH] wifi: mt76: mt7996: fix out-of-bounds read in
+ mt7996_mac_add_txs
+
+mt7996_queue_rx_skb() walks the TXS entries up to skb->len. An skb of
+several DMA buffers from mt76_dma_rx_process() is not linear, so
+skb->data only covers skb_headlen(skb) bytes, and the loop reads past
+the head buffer of the skb.
+
+Bound the walk by skb_headlen(skb). For a linear skb both lengths are
+equal.
+
+Found with a CodeQL-based static analysis tool. Reproduced in a
+userspace harness under AddressSanitizer. Not tested on hardware.
+
+Fixes: 98686cd21624 ("wifi: mt76: mt7996: add driver for MediaTek Wi-Fi 7 (802.11be) devices")
+Signed-off-by: Maoyi Xie <maoyixie.tju@gmail.com>
+Link: https://patch.msgid.link/20261202010130.442099-4-maoyixie.tju@gmail.com
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+index 199f269..1b3ddc6 100644
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -1756,7 +1756,7 @@ void mt7996_queue_rx_skb(struct mt76_dev *mdev, enum mt76_rxq_id q,
+ 	}
+ 
+ 	rxd = (__le32 *)skb->data;
+-	end = (__le32 *)&skb->data[skb->len];
++	end = (__le32 *)&skb->data[skb_headlen(skb)];
+ 	type = le32_get_bits(rxd[0], MT_RXD0_PKT_TYPE);
+ 	if (type != PKT_TYPE_NORMAL) {
+ 		u32 sw_type = le32_get_bits(rxd[0], MT_RXD0_SW_PKT_TYPE_MASK);

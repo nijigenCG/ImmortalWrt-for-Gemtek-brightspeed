@@ -13,9 +13,10 @@
 
 项目基于 [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) 的上游提交 `475b6b67ca`（Linux `6.18.60`），并在此基础上维护纯 AP 配置、硬件卸载、无线驱动修复和稳定性改进。
 
-- **预编译固件下载**：见本仓库 [Releases (`xr1710g-pure-ap-phaseJ-v2-20261126`)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126)（`.itb` `20.54 MiB` / `21,532,993` bytes，`SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`）。
+- **预编译固件下载**：见本仓库 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)（最新含 5 GHz 默认优化与上游 `mt76` 稳定性回移；上一基线 [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb` `20.54 MiB`，`SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`）。
 - **Phase J (`P0+P1`) 在 Phase G 峰值吞吐引擎基础上新增的稳定性与诊断加固**：
   - **P0（`mt76` / NPU / RRO 稳定性大修）**：解包修复上游原双层包装未生效的 `128/129/132/134`（Full-Reset/L1 SER NPU 自愈）；加固 `126-v2` NPU RX 环防越界/防死锁；合入 `openwrt/mt76` 11 月 24 个核心修复（HW-RRO `qos_ctl` 修 CCMP 重放误丢包、GCMP-256/BIGTK PN 保护、TWT/MLD PS-sync 保护非 MLD IoT 设备、WTBL 竞态与 L1 SER 信道恢复）；合入 `yahuisme` `913`（NPU 多描述符 TXFREE 线性化防越界读）与 `914`（RRO 页面防泄漏）；移除风险死补丁 `133`。
+  - **Phase J v3 (`20261211`, 5 GHz 默认优化与上游 `mt76` 精准回移)**：`03_wireless` 将 5 GHz (`radio1`) 默认主信道切至无邻居重叠的 UNII-1 **`44`**（`EHT160`、`txpower='30'` 保持不变），默认全关 VHT/HE/EHT 6 项 TX Beamformer（根除 MT7996 Band 1 Sounding 导致 5 GHz 全站锁死 `MCS 2`），修正 `background_radar='0'`；精准回移 5 项上游 OpenWrt/`mt76` 稳定性与诊断修复（`222` RX 头间隙越界丢弃 `a1b7ca9e`、`223` 固件加载超时释放信号量 `061fbf42`、`224` 清理 TX status 残留控制字段 `fae026e5`、`915` 适配 `913` 的 TX status 越界读防护 `2c244565`、`Makefile` 启用 `CONFIG_MAC80211_DEBUGFS` 暴露每终端 debugfs `789ea1cb`）。
   - **Phase J v2 (`20261126`, 开箱即用冷启动固化)**：内置 `/etc/rc.local`（冷启动自动生效 `npu_tx_band_map=2` + 四核 GICv3 IRQ 分流 `airoha_eth.4→CPU1` / `mt76-npu.0→CPU2` / `mt76-npu.1→CPU3`）；`03_wireless` 默认关闭 6 GHz `radio2` TX Beamformer（冷启动全程 `eBF: 0`，根除过夜 EHT Sounding 锁死并保留配置升级时安全自愈空白 `rc.local`）。
   - **P1（零报错开机与 10GbE / 射频运维增强）**：`procd/001` 协调 AN7581 28s 硬件看门狗彻底清零开机 `dmesg` 报错；`iwinfo 998/999` 修复 single-wiphy 分频段独立扫描与频率精确功率列表；主线 `844a34e63f` 启用 `arm,cortex-a53-pmu`；`747-02` + `9999-40` 支持 RTL8261BE 实报真实协商速率与 `ethtool -S` 29 项 GDM 硬件统计；清理双层死补丁 `929-03`。
 - **设计理念**：只做极致稳定、低 CPU 占用的有线 ↔ 无线二层高速桥接 AP，不与上级软路由/光猫拨号抢 DHCP、路由、代理资源：
@@ -88,7 +89,7 @@
 | **登录用户名 / 密码** | `root` / **空（无密码）** | LuCI 网页与 SSH 均支持空密码首次登录，**登录后请第一时间修改密码** |
 | **默认网口分工** | LAN：`lan2`、`lan3`、`lan4`（`br-lan`）<br>WAN：`wan`（独立 DHCP 客户端） | 默认防火墙拒绝 WAN 口入站，**首次配置请连 `lan2`/`lan3`/`lan4` 或默认 Wi-Fi，不要先插 `wan` 口** |
 | **DHCP 服务** | **已彻底移除（无 DHCP 服务端）** | 电脑/手机刚刷完连网线或 Wi-Fi **不会自动获取 IP**，需先手动配置 `192.168.50.x/24` 静态 IP |
-| **默认 Wi-Fi（国家码 `US`）** | 2.4G：**`ImmortalWrt-2G`**（`WPA2-PSK` / `HE20` / 自动信道 / `28 dBm`）<br>5G：**`ImmortalWrt-5G`**（`WPA2/WPA3` / `EHT160` / 信道 `36` / `30 dBm`）<br>6G：**`ImmortalWrt-6G`**（`WPA3-SAE` / `EHT320` / 信道 `37` / `30 dBm`，默认关闭 TX `eBF`） | **三频统一初始无线密码：`12345678`**；首次登录后请及时修改 SSID 与无线密码 |
+| **默认 Wi-Fi（国家码 `US`）** | 2.4G：**`ImmortalWrt-2G`**（`WPA2-PSK` / `HE20` / 自动信道 / `28 dBm`）<br>5G：**`ImmortalWrt-5G`**（`WPA2/WPA3` / `EHT160` / 信道 `44` / `30 dBm`，默认关闭 TX `VHT/HE/EHT BF`）<br>6G：**`ImmortalWrt-6G`**（`WPA3-SAE` / `EHT320` / 信道 `37` / `30 dBm`，默认关闭 TX `eBF`） | **三频统一初始无线密码：`12345678`**；首次登录后请及时修改 SSID 与无线密码 |
 
 > **关键提示**：由于本固件永久精简了 `dnsmasq` 与 `odhcpd`，全新刷机重启后**必须给电脑或手机手动指定静态 IP**（例如 IP `192.168.50.10`、子网掩码 `255.255.255.0`，网关留空或填 `192.168.50.1`），然后通过网线接入 `lan2`/`lan3`/`lan4`（或连接上述默认 Wi-Fi），即可打开 `http://192.168.50.1` 或 `ssh root@192.168.50.1` 进入管理界面。
 
@@ -130,7 +131,7 @@ uci commit network
 ```
 > 若希望 `br-lan` 由上级主路由 DHCP 自动分配管理 IP，把上面 `network.lan` 相关几行替换为：`uci set network.lan.proto='dhcp' && uci -q delete network.lan.ipaddr && uci -q delete network.lan.netmask && uci -q delete network.lan.gateway && uci -q delete network.lan.dns`。
 >
-> **Phase J v2 开箱自动优化说明**：本镜像已将 `npu_tx_band_map=2`、四核 GICv3 IRQ 分核（`/etc/rc.local`）以及 6 GHz `radio2` 默认关闭 `eBF` 全部内置，刷完即可冷启动生效，无需再手动执行 Phase G 调优命令。
+> **Phase J v3 开箱自动优化说明**：本镜像已将 `npu_tx_band_map=2`、四核 GICv3 IRQ 分核（`/etc/rc.local`）、5 GHz `radio1`（信道 `44`、`txpower=30`、全关 TX `VHT/HE/EHT BF`、`background_radar=0`）以及 6 GHz `radio2` 默认关闭 `eBF` 全部内置，刷完即可冷启动生效，无需再手动执行 Phase G 调优命令。
 
 #### 3. 分区兼容性与跨版本刷机
 
@@ -189,7 +190,7 @@ This project independently maintains **ImmortalWrt Pure-AP Wi-Fi 7 firmware** fo
 
 The project builds on [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) at commit `475b6b67ca` (Linux `6.18.60`), with maintained Pure-AP configuration, hardware offload, wireless driver fixes and stability improvements.
 
-Prebuilt firmware & checksums are published under [Releases (`xr1710g-pure-ap-phaseJ-v2-20261126`)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) (`20.54 MiB` / `21,532,993` bytes, `SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`).
+Prebuilt firmware & checksums are published under [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases) (latest includes 5 GHz defaults and surgical upstream `mt76` stability/debugfs backports; previous [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb`: `20.54 MiB`, `SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`).
 
 - **Kept for maximum L2 AP bridge performance**:
   - Airoha **NPU (`0.1111`)** + **PPE / PPE2 / L2B** hardware offload with **`bridger`** eBPF bridge acceleration (`cls_bpf`, `cls_flower`, `act_vlan`).
@@ -226,7 +227,7 @@ See the full analysis, Phase G PCIe0 & 6 GHz eBF A/B experiments, and server tun
 | **Username / Password** | `root` / *(empty)* | Blank password works for both LuCI and SSH on first boot; set a password immediately |
 | **Default Port Layout** | LAN: `lan2`, `lan3`, `lan4` (`br-lan`)<br>WAN: `wan` (DHCP client) | Firewall rejects WAN input by default; connect via `lan2`/`lan3`/`lan4` or default Wi-Fi first |
 | **DHCP Server** | **Removed (`dnsmasq`/`odhcpd` omitted)** | Clients will **not** receive an IP automatically on first boot; set a static IP (`192.168.50.x/24`) on your PC/phone |
-| **Default Wi-Fi (Country `US`)** | 2.4 GHz: **`ImmortalWrt-2G`** (`WPA2-PSK`, `HE20`, auto ch, `28 dBm`)<br>5 GHz: **`ImmortalWrt-5G`** (`WPA2/WPA3`, `EHT160`, ch `36`, `30 dBm`)<br>6 GHz: **`ImmortalWrt-6G`** (`WPA3-SAE`, `EHT320`, ch `37`, `30 dBm`, TX `eBF=0`) | **Default Wi-Fi password for all 3 bands: `12345678`**; change SSIDs and passphrases after login |
+| **Default Wi-Fi (Country `US`)** | 2.4 GHz: **`ImmortalWrt-2G`** (`WPA2-PSK`, `HE20`, auto ch, `28 dBm`)<br>5 GHz: **`ImmortalWrt-5G`** (`WPA2/WPA3`, `EHT160`, ch `44`, `30 dBm`, TX `VHT/HE/EHT BF=0`)<br>6 GHz: **`ImmortalWrt-6G`** (`WPA3-SAE`, `EHT320`, ch `37`, `30 dBm`, TX `eBF=0`) | **Default Wi-Fi password for all 3 bands: `12345678`**; change SSIDs and passphrases after login |
 
 > **First-Boot Connection Tip**: Because `dnsmasq` and `odhcpd` are removed by design, assign a static IP such as `192.168.50.10` / `255.255.255.0` on your PC or phone, connect to `lan2`/`lan3`/`lan4` (or one of the default Wi-Fi networks above), and open `http://192.168.50.1` or `ssh root@192.168.50.1`.
 
@@ -253,7 +254,7 @@ uci add_list network.lan.dns='192.168.3.1'
 uci commit network
 /etc/init.d/network restart
 ```
-Then revert your PC back to DHCP and plug either 10GbE port (`wan` or `lan2`) into your upstream router/switch. In **Phase J v2**, `npu_tx_band_map=2`, 4-core GICv3 IRQ affinity (`/etc/rc.local`), and 6 GHz `eBF=0` are baked in and activate automatically on cold boot.
+Then revert your PC back to DHCP and plug either 10GbE port (`wan` or `lan2`) into your upstream router/switch. In **Phase J v3**, `npu_tx_band_map=2`, 4-core GICv3 IRQ affinity (`/etc/rc.local`), 5 GHz `radio1` (`ch 44`, `30 dBm`, TX `VHT/HE/EHT BF=0`, `background_radar=0`), and 6 GHz `eBF=0` are baked in and activate automatically on cold boot.
 
 #### 3. Partition Compatibility & Cross-Flashing
 
