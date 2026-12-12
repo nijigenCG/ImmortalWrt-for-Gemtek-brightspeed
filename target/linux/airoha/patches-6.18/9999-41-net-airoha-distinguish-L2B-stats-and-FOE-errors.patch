@@ -1,0 +1,97 @@
+Subject: [PATCH] net: airoha: distinguish native L2B counters and FOE access errors
+
+AN7581 skips native bridge stats even with a mapped NPU stats window.
+Keep entry and bound counts, but report packets and bytes as unavailable
+for these entries in both debugfs views. Count SRAM read timeouts and
+failed FOE commits, including requests without an NPU. A commit error
+does not necessarily imply a dropped packet. Keep forwarding unchanged.
+
+--- a/drivers/net/ethernet/airoha/airoha_eth.h
++++ b/drivers/net/ethernet/airoha/airoha_eth.h
+@@ -752,6 +752,8 @@
+ 	dma_addr_t foe_stats_dma;
+ 
+ 	atomic64_t drop[__AIROHA_PPE_DROP_MAX];
++	atomic64_t sram_read_timeouts;
++	atomic64_t foe_commit_errors;
+ 
+ 	struct dentry *debugfs_dir;
+ };
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -923,8 +923,10 @@
+ 		if (read_poll_timeout_atomic(airoha_fe_rr, val,
+ 					     val & PPE_SRAM_CTRL_ACK_MASK,
+ 					     10, 100, false, eth,
+-					     REG_PPE_RAM_CTRL(ppe2)))
++					     REG_PPE_RAM_CTRL(ppe2))) {
++			atomic64_inc(&ppe->sram_read_timeouts);
+ 			return NULL;
++		}
+ 
+ 		for (i = 0; i < sizeof(struct airoha_foe_entry) / sizeof(*hwe);
+ 		     i++)
+@@ -1032,6 +1034,8 @@
+ 		err = airoha_ppe_foe_commit_sram_entry(ppe, hash);
+ unlock:
+ 	rcu_read_unlock();
++	if (unlikely(err))
++		atomic64_inc(&ppe->foe_commit_errors);
+ 
+ 	return err;
+ }
+--- a/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe_debugfs.c
+@@ -10,6 +10,12 @@
+ #include "airoha_eth.h"
+ 
+ static bool airoha_ppe_flow_stats_available(struct airoha_ppe *ppe);
++
++/* AN7581 has no verified counter layout for its native L2B format. */
++static bool airoha_ppe_native_l2b(struct airoha_ppe *ppe, u32 type)
++{
++	return airoha_is_7581(ppe->eth) && type == PPE_PKT_TYPE_BRIDGE;
++}
+ 
+ static void airoha_debugfs_ppe_print_tuple(struct seq_file *m,
+ 					   void *src_addr, void *dest_addr,
+@@ -138,7 +144,7 @@
+ 			break;
+ 		}
+ 
+-		if (airoha_is_7581(ppe->eth) && type == PPE_PKT_TYPE_BRIDGE) {
++		if (airoha_ppe_native_l2b(ppe, type)) {
+ 			data = hwe->l2b.data;
+ 			ib2 = hwe->l2b.ib2;
+ 			native_l2.dest_mac_hi = hwe->l2b.dest_mac_hi;
+@@ -171,7 +177,8 @@
+ 			      " vlan=%d,%d ib1=%08x ib2=%08x",
+ 			   h_source, h_dest, l2->etype, data,
+ 			   l2->vlan1, l2->vlan2, hwe->ib1, ib2);
+-		if (airoha_ppe_flow_stats_available(ppe))
++		if (!airoha_ppe_native_l2b(ppe, type) &&
++		    airoha_ppe_flow_stats_available(ppe))
+ 			seq_printf(m, " packets=%llu bytes=%llu\n",
+ 				   stats.packets, stats.bytes);
+ 		else
+@@ -320,7 +327,7 @@
+ 	for (i = 0; i < ARRAY_SIZE(ppe_type_str); i++) {
+ 		if (!ppe_type_str[i])
+ 			continue;
+-		if (!hw_stats) {
++		if (!hw_stats || airoha_ppe_native_l2b(ppe, i)) {
+ 			seq_printf(m, "%-9s %5u %5u n/a n/a\n",
+ 				   ppe_type_str[i], entry_total[i],
+ 				   entry_bound[i]);
+@@ -339,6 +346,11 @@
+ 			   airoha_fe_rr(eth, REG_PPE_BND_AGE0(i)),
+ 			   airoha_fe_rr(eth, REG_PPE_BND_AGE1(i)));
+ 	}
++
++	seq_printf(m, "sram_read_timeouts: %lld\n",
++		   (long long)atomic64_read(&ppe->sram_read_timeouts));
++	seq_printf(m, "foe_commit_errors: %lld\n",
++		   (long long)atomic64_read(&ppe->foe_commit_errors));
+ 
+ 	seq_puts(m, "offload drops:\n");
+ 	for (i = 0; i < ARRAY_SIZE(drop_str); i++)
