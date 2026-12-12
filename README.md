@@ -64,6 +64,15 @@
 
 ### 源码改动明细（相比上游 `naoki66` `475b6b67ca`）
 
+#### Pure-AP 启动和无线转发（待实机验证）
+
+- `mt7996e` 加载时就设置 `npu_tx_band_map=2`，让 5 GHz 和 6 GHz 在 `bridger` 启动前使用 PCIe0。旧模块配置仍可由 `rc.local` 补设。
+- 无线 NPU 每轮 NAPI 轮询集中提交收到的包。进入 CPU 的流量使用 32 位哈希进行 RPS 分流，PPE 查询保留原流表编号。硬件直通流量不经过这一步。
+- 单链路终端断开时，驱动通知 NPU 清理终端状态。`bridger` 同步清理过期转发规则。`mt76` 回移了省电终端保活、MLO 链路切换和 6 GHz 发现帧等修复。
+- Pure-AP 升级备份包含 `/etc/config/wireless` 时，板级默认配置不会覆盖已保存的无线设置。全新安装仍默认使用 5 GHz 信道 44、EHT160 和 30 dBm。
+
+#### 此前的改动
+
 1. **修复上游内核及 `mt76` 补丁构建缺陷（`9999-16`、`126` & `9995`）**
    - 内核：`target/linux/airoha/patches-6.18/9999-16-net-airoha-ppe-debugfs-forward-decl-flow-stats-available.patch` — 为 `airoha_ppe_debugfs.c` 补充 `airoha_ppe_flow_stats_available()` 前置声明，解决 GCC 14.4 编译报错。
    - 无线：`package/kernel/mt76/patches/126-mt76-npu-fix-rx-ring-handling.patch` & `9995-wifi-mt76-mt7996-advertise-beacon-protection.patch` — 修正 hunk 计数与上下文。
@@ -211,6 +220,15 @@ See the full analysis, Phase G PCIe0 & 6 GHz eBF A/B experiments, and server tun
 | **`xmiqz` LEDE (`R26.11.6`)** | `6.18.60` | Missing | Locked to **`12.00 dBm`** / `-58 dBm` | `0` | `74.4% ~ 94.2%` | `44` / `1066` / `924` (`1145`) | `792` / `808` / `799` |
 
 ### Key Source Changes over Upstream `475b6b67ca`
+
+#### Pure-AP startup and wireless forwarding (hardware validation pending)
+
+- Pure-AP loads `mt7996e` with `npu_tx_band_map=2` so 5 GHz and 6 GHz use PCIe0 before `bridger` starts. The `rc.local` fallback remains for older module settings.
+- NPU RX delivers packets in batches per NAPI poll. Packets reaching the CPU use a 32-bit hash for RPS while the PPE keeps the original flow index. Fully offloaded traffic bypasses this step.
+- The driver notifies the NPU when a single-link station disconnects. The updated `bridger` removes stale forwarding rules. The `mt76` backports cover power-save polling, MLO link changes and 6 GHz discovery frames.
+- If a Pure-AP upgrade restores `/etc/config/wireless`, the board defaults leave saved radio settings in place. Fresh installs still use 5 GHz channel 44, EHT160 and 30 dBm.
+
+#### Earlier changes
 
 1. **Kernel & `mt76` Build Fixes (`9999-16`, `126`, `9995`)**: Adds missing forward declaration for `airoha_ppe_flow_stats_available()` in `airoha_ppe_debugfs.c` and fixes patch `126`/`9995` hunk formatting.
 2. **Pure-AP Dependency Decoupling (`1710-ap-only.config`)**: Switches `default-settings` to `+luci-base`, removes `kmod-nft-fullcone` from `firewall4`, disables broken `argon` footer patch, and enables `iperf3`.
