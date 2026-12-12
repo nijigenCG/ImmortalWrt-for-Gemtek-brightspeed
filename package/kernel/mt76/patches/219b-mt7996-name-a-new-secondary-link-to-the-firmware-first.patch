@@ -1,0 +1,175 @@
+From ad7f25333da9277555f6e8dea92edf3b24e680d9 Mon Sep 17 00:00:00 2001
+From: Felix Fietkau <nbd@nbd.name>
+Date: Sat, 21 Nov 2026 13:09:10 +0100
+Subject: [PATCH] wifi: mt76: mt7996: name a new secondary link to the firmware
+ first
+
+The driver sends no MLD setup when links only go away, so the firmware
+keeps the primary and secondary link of the last MLD setup. If a link
+of that pair goes from a station with three or more links,
+mt7996_mac_sta_remove_link() picks a secondary link outside the pair.
+Frames of odd TIDs then carry an MLD_ID that commit ce35ecffc96e
+("wifi: mt76: mt7996: fix MLD ID in MAC TXD and HIF TXP") reports as a
+cause of a firmware busy loop when that link is in power save.
+
+mt7996_mac_sta_init_link() and the path of mt7996_mac_sta_add_links()
+that takes back a kept link also pick the secondary link at once. When
+a station with one link gets a new link, that pick is the new link.
+Until mt7996_mac_sta_links_sync(), the firmware has no station record,
+key or link pair for it, but mt7996_tx_prepare_skb() already puts
+frames of odd TIDs on its WLAN_IDX. Both cases are reachable via
+mt7996_mac_sta_change_links() when mac80211 changes the link stations.
+
+Pick the secondary link of a new station once all its links exist. For
+a link change, pick it in mt7996_mac_sta_links_sync(), after the MLD
+setup of a joining link, which names it, or at once for a station that
+is not connected, since the firmware holds no link pair for it. Until
+then, keep the TX on the remaining link of the pair, so the station
+sends both TID groups on one link. Keep the default link as the
+secondary link meanwhile, since the rollback of a failed add reads
+msta->link[] at the secondary link.
+
+If the default link goes while it is also the secondary link, move the
+default link to another valid link of the station.
+
+Fixes: 53eadd11e927 ("wifi: mt76: mt7996: pick the secondary link from links with driver state")
+Fixes: 85cd5534a3f2 ("wifi: mt76: mt7996: use correct link_id when filling TXD and TXP")
+Link: https://patch.msgid.link/20261121120926.3603979-1-nbd@nbd.name
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+ mt7996/main.c   | 23 +++++++++++++++++------
+ mt7996/mcu.c    |  6 +++---
+ mt7996/mt7996.h |  1 +
+ 3 files changed, 21 insertions(+), 9 deletions(-)
+
+diff --git a/mt7996/main.c b/mt7996/main.c
+index 2fce7eb094e3..279771dd587c 100644
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -1254,6 +1254,8 @@ mt7996_sta_deflink_set(struct ieee80211_sta *sta, unsigned int link_id,
+ 	struct mt7996_sta *msta = (struct mt7996_sta *)sta->drv_priv;
+ 
+ 	msta->deflink_id = link_id;
++	if (msta->seclink_id == IEEE80211_LINK_UNSPECIFIED)
++		msta->seclink_id = link_id;
+ 	mt7996_sta_init_txq_wcid(sta, idx);
+ }
+ 
+@@ -1291,6 +1293,9 @@ mt7996_sta_deflink_release(struct mt7996_dev *dev, struct ieee80211_sta *sta,
+ 	if (msta->deflink_id != link_id)
+ 		return;
+ 
++	if (msta->seclink_id == link_id)
++		msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
++
+ 	msta->deflink_id = IEEE80211_LINK_UNSPECIFIED;
+ 	if (msta->seclink_id == link_id)
+ 		return;
+@@ -1303,8 +1308,7 @@ mt7996_sta_deflink_release(struct mt7996_dev *dev, struct ieee80211_sta *sta,
+ 				       msta_seclink->wcid.idx);
+ }
+ 
+-static u8
+-mt7996_sta_seclink_get(struct mt7996_dev *dev, struct mt7996_sta *msta)
++u8 mt7996_sta_seclink_get(struct mt7996_dev *dev, struct mt7996_sta *msta)
+ {
+ 	struct mt7996_sta_link *msta_link;
+ 	unsigned int link_id;
+@@ -1380,7 +1384,6 @@ mt7996_mac_sta_init_link(struct mt7996_dev *dev,
+ 	ewma_signal_init(&msta_link->wcid.rssi);
+ 
+ 	rcu_assign_pointer(msta->link[link_id], msta_link);
+-	msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
+ 
+ 	mt7996_mac_wtbl_update(dev, idx, MT_WTBL_UPDATE_ADM_COUNT_CLEAR);
+ 
+@@ -1421,7 +1424,9 @@ void mt7996_mac_sta_remove_link(struct mt7996_dev *dev,
+ 
+ 		mt7996_sta_deflink_release(dev, sta, link_id);
+ 		msta_link->wcid.link_valid = false;
+-		msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
++		/* the firmware keeps the link pair of its last MLD setup */
++		if (msta->seclink_id == link_id)
++			msta->seclink_id = msta->deflink_id;
+ 	}
+ 
+ 	if (flush) {
+@@ -1500,7 +1505,6 @@ mt7996_mac_sta_add_links(struct mt7996_dev *dev, struct ieee80211_vif *vif,
+ 			if (msta->deflink_id == IEEE80211_LINK_UNSPECIFIED)
+ 				mt7996_sta_deflink_set(sta, link_id,
+ 						       msta_link->wcid.idx);
+-			msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
+ 			returned |= BIT(link_id);
+ 			continue;
+ 		}
+@@ -1564,6 +1568,8 @@ mt7996_mac_sta_add(struct mt7996_dev *dev, struct ieee80211_vif *vif,
+ 	msta->ba_rx_mask = 0;
+ 	msta->vif = mvif;
+ 	err = mt7996_mac_sta_add_links(dev, vif, sta, links);
++	if (!err)
++		msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
+ 
+ 	mutex_unlock(&dev->mt76.mutex);
+ 
+@@ -1837,8 +1843,10 @@ mt7996_mac_sta_links_sync(struct mt7996_dev *dev, struct ieee80211_vif *vif,
+ 	unsigned int link_id;
+ 	int err;
+ 
+-	if (msta->conn_state == CONN_STATE_DISCONNECT)
++	if (msta->conn_state == CONN_STATE_DISCONNECT) {
++		msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
+ 		return 0;
++	}
+ 
+ 	links &= mt7996_mac_sta_links(dev, vif, sta);
+ 	for_each_set_bit(link_id, &links, IEEE80211_MLD_MAX_NUM_LINKS) {
+@@ -1911,6 +1919,9 @@ mt7996_mac_sta_links_sync(struct mt7996_dev *dev, struct ieee80211_vif *vif,
+ 			return err;
+ 	}
+ 
++	if (joined)
++		msta->seclink_id = mt7996_sta_seclink_get(dev, msta);
++
+ 	return mt7996_mac_sta_links_ba_add(dev, vif, sta, new_links | resumed);
+ }
+ 
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+index 0bf2c2584e3e..1d7e5bd3456e 100644
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -3089,11 +3089,11 @@ mt7996_mcu_sta_mld_setup_tlv(struct mt7996_dev *dev, struct sk_buff *skb,
+ {
+ 	unsigned long links = mt7996_mcu_sta_mld_setup_links(dev, vif, sta);
+ 	struct mt7996_sta *msta = (struct mt7996_sta *)sta->drv_priv;
++	u8 seclink_id = mt7996_sta_seclink_get(dev, msta);
+ 	unsigned int nlinks = hweight16(links);
+ 	struct mld_setup_link *mld_setup_link;
+ 	struct sta_rec_mld_setup *mld_setup;
+ 	struct mt7996_sta_link *msta_link;
+-	u8 seclink_id = msta->deflink_id;
+ 	unsigned int link_id;
+ 	struct tlv *tlv;
+ 
+@@ -3114,8 +3114,8 @@ mt7996_mcu_sta_mld_setup_tlv(struct mt7996_dev *dev, struct sk_buff *skb,
+ 		mld_setup->setup_wcid = cpu_to_le16(msta->fw_mld_idx);
+ 	mld_setup->primary_id = mld_setup->setup_wcid;
+ 
+-	if (links & BIT(msta->seclink_id))
+-		seclink_id = msta->seclink_id;
++	if (!(links & BIT(seclink_id)))
++		seclink_id = msta->deflink_id;
+ 	msta_link = mt7996_sta_link_protected(dev, msta, seclink_id);
+ 	mld_setup->seconed_id = cpu_to_le16(msta_link->wcid.idx);
+ 	mld_setup->link_num = nlinks;
+diff --git a/mt7996/mt7996.h b/mt7996/mt7996.h
+index 1bcab4e83088..bca08c68bc93 100644
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -1009,6 +1009,7 @@ void mt7996_mac_sta_remove_link(struct mt7996_dev *dev,
+ 				unsigned int link_id, bool flush);
+ u16 mt7996_mac_sta_links(struct mt7996_dev *dev, struct ieee80211_vif *vif,
+ 			 struct ieee80211_sta *sta);
++u8 mt7996_sta_seclink_get(struct mt7996_dev *dev, struct mt7996_sta *msta);
+ void mt7996_mac_add_twt_setup(struct ieee80211_hw *hw,
+ 			      struct ieee80211_sta *sta,
+ 			      struct ieee80211_twt_setup *twt);
