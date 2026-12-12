@@ -15,15 +15,43 @@ case "$board" in
 gemtek,xr1710g|\
 gemtek,xr1710g-ubi|\
 gemtek,w1700k-ubi)
+	# Refresh untouched stock /etc/rc.local even when keeping Wi-Fi settings.
+	if [ -f /rom/etc/rc.local ] && ! grep -q 'pin_irq' /etc/rc.local 2>/dev/null; then
+		if ! grep -Eqv '^[[:space:]]*(#|$|exit[[:space:]]+0[[:space:]]*$)' /etc/rc.local 2>/dev/null; then
+			cp -fp /rom/etc/rc.local /etc/rc.local
+		fi
+	fi
+
+	# boot runs wifi config before uci-defaults, even on a clean install.
+	# Only skip defaults if wireless was restored or is already configured
+	# during a live package upgrade.
+	if [ -f /usr/share/airoha/xr1710g-pure-ap ]; then
+		if [ -n "$pkgname" ] && uci -q get 'wireless.@wifi-device[0]' >/dev/null; then
+			exit 0
+		fi
+		if {
+			[ ! -f /sysupgrade.tgz ] || tar -tzf /sysupgrade.tgz
+			[ ! -f /tmp/sysupgrade.tar ] || tar -tf /tmp/sysupgrade.tar
+		} | grep -Eq '^(\./|/)?etc/config/wireless$'; then
+			exit 0
+		fi
+	fi
+
 	for i in $(seq 1 20); do
 		[ -d /sys/class/ieee80211/phy0 ] && break
 		sleep 1
 	done
 
-	if ! uci -q get wireless.radio0 >/dev/null 2>&1; then
+	if ! band2=$(uci -q get wireless.radio2.band); then
 		/sbin/wifi config 2>/dev/null
+		band2=$(uci -q get wireless.radio2.band) || exit 1
 	fi
-	uci -q get wireless.radio0 >/dev/null 2>&1 || exit 0
+
+	# Never write a partial set of defaults or apply them to the wrong band.
+	# Keep this file for the next boot if device discovery is incomplete.
+	band0=$(uci -q get wireless.radio0.band) || exit 1
+	band1=$(uci -q get wireless.radio1.band) || exit 1
+	[ "$band0 $band1 $band2" = "2g 5g 6g" ] || exit 0
 
 	uci set wireless.radio0.channel='auto'
 	uci set wireless.radio0.htmode='HE20'
@@ -62,14 +90,6 @@ gemtek,w1700k-ubi)
 	uci set wireless.radio2.he_twt_responder='1'
 
 	uci commit wireless
-
-	# Refresh untouched stock /etc/rc.local on config-preserving sysupgrade
-	# so NPU 6G routing + 4-core IRQ pinning activate automatically.
-	if [ -f /rom/etc/rc.local ] && ! grep -q 'pin_irq' /etc/rc.local 2>/dev/null; then
-		if ! grep -Eqv '^[[:space:]]*(#|$|exit[[:space:]]+0[[:space:]]*$)' /etc/rc.local 2>/dev/null; then
-			cp -fp /rom/etc/rc.local /etc/rc.local
-		fi
-	fi
 	;;
 esac
 
