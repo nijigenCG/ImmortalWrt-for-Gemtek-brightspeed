@@ -1,0 +1,67 @@
+Subject: [PATCH] wifi: mt76: use full-width flow hashes for Airoha NPU RX
+
+RPS uses reciprocal_scale() on the skb hash. A raw 16-bit FOE index
+always selects the first entry of a small CPU map. Use the same hash
+as airoha_qdma_rx_napi_poll() while retaining the hardware index for
+the PPE callback. Skip the unassigned index and let the stack hash it.
+
+Only interpret NPU metadata on NPU queues. Keep the ingress interface
+from patch 9994 and skip the unrelated WED station lookup on this path.
+
+--- a/npu.c
++++ b/npu.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2025 AIROHA Inc
+  * Author: Lorenzo Bianconi <lorenzo@kernel.org>
+  */
++#include <linux/jhash.h>
+ #include <linux/kernel.h>
+ #include <net/flow_offload.h>
+ #include <net/pkt_cls.h>
+@@ -202,8 +203,12 @@
+ 		goto out;
+ 
+ 	hash = FIELD_GET(NPU_RX_DMA_FOE_ID_MASK, info);
+-	skb_set_hash(skb, hash, PKT_HASH_TYPE_L4);
++	if (hash == NPU_RX_DMA_FOE_ID_MASK)
++		goto out;
+ 
++	/* RPS scales a 32-bit hash. Keep the original FOE index for PPE. */
++	skb_set_hash(skb, jhash_1word(hash, 0), PKT_HASH_TYPE_L4);
++
+ 	reason = FIELD_GET(NPU_RX_DMA_CRSN_MASK, info);
+ 	if (reason == PPE_CPU_REASON_HIT_UNBIND_RATE_REACHED) {
+ 		skb_set_mac_header(skb, 0);
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -709,18 +709,21 @@
+ 		}
+ 		skb_set_mac_header(skb, (unsigned char *)hdr - skb->data);
+ 	} else {
++		struct mt76_queue *rxq = &dev->mt76.q_rx[q];
++
+ 		status->flag |= RX_FLAG_8023;
+-		mt7996_wed_check_ppe(dev, &dev->mt76.q_rx[q], msta, skb,
+-				     *info);
+-		if (msta && msta->vif &&
+-		    mt76_queue_is_npu_rx(&dev->mt76.q_rx[q])) {
+-			struct ieee80211_vif *vif;
++		if (mt76_queue_is_npu_rx(rxq)) {
++			if (msta && msta->vif) {
++				struct ieee80211_vif *vif;
+ 
+-			vif = container_of((void *)msta->vif,
+-					   struct ieee80211_vif, drv_priv);
+-			skb->dev = ieee80211_vif_to_wdev(vif)->netdev;
++				vif = container_of((void *)msta->vif,
++						   struct ieee80211_vif, drv_priv);
++				skb->dev = ieee80211_vif_to_wdev(vif)->netdev;
++			}
++			mt76_npu_check_ppe(&dev->mt76, skb, *info);
++		} else {
++			mt7996_wed_check_ppe(dev, rxq, msta, skb, *info);
+ 		}
+-		mt76_npu_check_ppe(&dev->mt76, skb, *info);
+ 	}
+ 
+ 	if (rxv && !(status->flag & RX_FLAG_8023)) {

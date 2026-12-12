@@ -1,0 +1,22 @@
+Subject: [PATCH] wifi: mt76: flush non-MLD station state on NPU disassociation
+
+Patch 0003 sends DEL_STA on removal of a valid MLD link. An ordinary
+station has no valid_links bitmap. Notify the NPU on DISASSOC once the
+WCID is no longer eligible for new flows, including when the station
+reassociates without being removed. Leave MLD link handling in place.
+
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -1635,6 +1635,12 @@
+ 			msta_link->wcid.tx_info &= ~MT_WCID_TX_INFO_SET;
+ 			msta_link->wcid.sta_disabled = 1;
+ 			msta_link->wcid.sta = 0;
++			/* Non-MLD stations never set wcid.link_valid, so link
++			 * removal will not notify the NPU for this WCID.
++			 */
++			if (!sta->mlo)
++				mt76_npu_del_sta(&dev->mt76, msta_link->wcid.phy_idx,
++						 msta_link->wcid.idx);
+ 			links = links & ~BIT(link_id);
+ 			break;
+ 		}
