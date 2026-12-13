@@ -46,7 +46,7 @@
 2. **Phase G 推荐运行时调优（稳定冲上 `3.05 Gbps` DL / `2.25 Gbps` UL）**：
    - **PCIe0 Gen3 x2 分流持久化（`npu_tx_band_map=2`）**：将 5G + 6G 上下行全切至 PCIe0 Gen3 x2（`15.752 Gb/s`），仅留 2.4G 在 PCIe2 Gen2 x1（`4.000 Gb/s`）：
      ```sh
-     echo 'mt7996e npu_tx_band_map=2' > /etc/modules.d/mt7996e
+     cat /etc/modules.d/mt7996e
      echo 2 > /sys/module/mt7996e/parameters/npu_tx_band_map
      /etc/init.d/bridger restart
      ```
@@ -64,7 +64,9 @@
 
 ### 源码改动明细（相比上游 `naoki66` `475b6b67ca`）
 
-#### Pure-AP 启动和无线转发（待实机验证）
+#### Pure-AP 启动和无线转发（部分改动已实测）
+
+- **5 GHz 持续降速规避**。XR1710G Pure-AP 的 NPU 构建在加载模块时设置 `dl_ofdma=0`。双机小包下行曾使多个 5 GHz 终端持续停在 MCS 2。该设置在三频关闭下行 OFDMA，可能降低密集终端的调度效率。它不改变上行 OFDMA、功率或带宽。适用范围、恢复方法与未触发故障的对照见[实测记录](docs/XR1710G-MU-SLOWDOWN.md)。
 
 - `mt7996e` 加载时就设置 `npu_tx_band_map=2`，让 5 GHz 和 6 GHz 在 `bridger` 启动前使用 PCIe0。旧模块配置仍可由 `rc.local` 补设。
 - 无线 NPU 每轮 NAPI 轮询集中提交收到的包。进入 CPU 的流量使用 32 位哈希进行 RPS 分流，PPE 查询保留原流表编号。硬件直通流量不经过这一步。
@@ -221,7 +223,9 @@ See the full analysis, Phase G PCIe0 & 6 GHz eBF A/B experiments, and server tun
 
 ### Key Source Changes over Upstream `475b6b67ca`
 
-#### Pure-AP startup and wireless forwarding (hardware validation pending)
+#### Pure-AP startup and wireless forwarding (partially tested)
+
+- **Persistent 5 GHz slowdown**. XR1710G Pure-AP builds with NPU support load `mt7996e` with `dl_ofdma=0`. This avoids a reproduced MCS 2 slowdown after concurrent small-packet downloads. It disables downlink OFDMA on all three bands and may reduce scheduling efficiency in dense deployments. Uplink OFDMA, channel widths and transmit power are unchanged. See the [test results and rollback](docs/XR1710G-MU-SLOWDOWN.md).
 
 - Pure-AP loads `mt7996e` with `npu_tx_band_map=2` so 5 GHz and 6 GHz use PCIe0 before `bridger` starts. The `rc.local` fallback remains for older module settings.
 - NPU RX delivers packets in batches per NAPI poll. Packets reaching the CPU use a 32-bit hash for RPS while the PPE keeps the original flow index. Fully offloaded traffic bypasses this step.
