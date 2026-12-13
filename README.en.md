@@ -38,6 +38,7 @@ See the full analysis, Phase G PCIe0 & 6 GHz eBF A/B experiments, and server tun
 
 ### Pure-AP startup and wireless forwarding (partially tested)
 
+- **6 GHz unsolicited broadcast Probe Response (`unsol_bcast_probe_resp_interval=20`)**. `wifi-scripts` adds the `unsol_bcast_probe_resp_interval` (`0..20` TUs) UCI option and defaults it to `20` TUs on visible transmitting 6 GHz AP BSSes when the driver advertises `NL80211_EXT_FEATURE_UNSOL_BCAST_PROBE_RESP` (firmware-offloaded on MT7996, with the RNR active bit set on co-located bands) to speed up 6 GHz passive discovery. Hidden SSIDs, non-transmitted MBSSID BSSes, and raw `fils_discovery_max_interval` overrides are respected without conflict; set `unsol_bcast_probe_resp_interval='0'` in UCI to disable.
 - **Persistent 5 GHz slowdown**. XR1710G Pure-AP builds with NPU support load `mt7996e` with `dl_ofdma=0`. This avoids a reproduced MCS 2 slowdown after concurrent small-packet downloads. It disables downlink OFDMA on all three bands and may reduce scheduling efficiency in dense deployments. Uplink OFDMA, channel widths, and transmit power are unchanged. See [docs/XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md).
 - Pure-AP loads `mt7996e` with `npu_tx_band_map=2` so 5 GHz and 6 GHz use PCIe0 before `bridger` starts. The `rc.local` fallback remains for older module settings.
 - NPU RX delivers packets in batches per NAPI poll. Packets reaching the CPU use a 32-bit hash for RPS while the PPE keeps the original flow index. Fully offloaded traffic bypasses this step.

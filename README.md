@@ -66,6 +66,7 @@
 
 #### Pure-AP 启动和无线转发（部分改动已实测）
 
+- **6 GHz 主动广播探测响应（`unsol_bcast_probe_resp_interval=20`）**。`wifi-scripts` 新增 `unsol_bcast_probe_resp_interval`（`0..20` TU）配置项，并在驱动支持 `NL80211_EXT_FEATURE_UNSOL_BCAST_PROBE_RESP` 时，为可见且非 MBSSID 非发送态的 6 GHz AP 默认启用 `20` TU 主动广播探测响应（由 MT7996 固件卸载发送，同时在 2.4/5 GHz RNR 中置位对应标志），加快 Wi-Fi 6E/7 终端被动扫描发现 6 GHz 热点。自动跳过隐藏 SSID 与手动配置 `fils_discovery_max_interval` 的场景，避免冲突；如需关闭可设 `uci set wireless.<iface>.unsol_bcast_probe_resp_interval='0'`。
 - **5 GHz 持续降速规避**。XR1710G Pure-AP 的 NPU 构建在加载模块时设置 `dl_ofdma=0`。双机小包下行曾使多个 5 GHz 终端持续停在 MCS 2。该设置在三频关闭下行 OFDMA，可能降低密集终端的调度效率。它不改变上行 OFDMA、功率或带宽。适用范围、恢复方法与未触发故障的对照见[实测记录](docs/XR1710G-MU-SLOWDOWN.md)。
 
 - `mt7996e` 加载时就设置 `npu_tx_band_map=2`，让 5 GHz 和 6 GHz 在 `bridger` 启动前使用 PCIe0。旧模块配置仍可由 `rc.local` 补设。
@@ -224,6 +225,7 @@ See the full analysis, Phase G PCIe0 & 6 GHz eBF A/B experiments, and server tun
 
 #### Pure-AP startup and wireless forwarding (partially tested)
 
+- **6 GHz unsolicited broadcast Probe Response (`unsol_bcast_probe_resp_interval=20`)**. `wifi-scripts` adds the `unsol_bcast_probe_resp_interval` (`0..20` TUs) UCI option and defaults it to `20` TUs on visible transmitting 6 GHz AP BSSes when the driver advertises `NL80211_EXT_FEATURE_UNSOL_BCAST_PROBE_RESP` (firmware-offloaded on MT7996, with the RNR active bit set on co-located bands) to speed up 6 GHz passive discovery. Hidden SSIDs, non-transmitted MBSSID BSSes, and raw `fils_discovery_max_interval` overrides are respected without conflict; set `unsol_bcast_probe_resp_interval='0'` in UCI to disable.
 - **Persistent 5 GHz slowdown**. XR1710G Pure-AP builds with NPU support load `mt7996e` with `dl_ofdma=0`. This avoids a reproduced MCS 2 slowdown after concurrent small-packet downloads. It disables downlink OFDMA on all three bands and may reduce scheduling efficiency in dense deployments. Uplink OFDMA, channel widths and transmit power are unchanged. See the [test results and rollback](docs/XR1710G-MU-SLOWDOWN.md).
 
 - Pure-AP loads `mt7996e` with `npu_tx_band_map=2` so 5 GHz and 6 GHz use PCIe0 before `bridger` starts. The `rc.local` fallback remains for older module settings.
