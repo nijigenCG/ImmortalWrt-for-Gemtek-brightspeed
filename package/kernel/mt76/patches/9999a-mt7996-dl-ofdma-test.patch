@@ -1,0 +1,22 @@
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -108,6 +108,10 @@
+ module_param(sr_scene_detect, bool, 0644);
+ MODULE_PARM_DESC(sr_scene_detect, "Enable firmware scene detection algorithm");
+ 
++static bool dl_ofdma = true;
++module_param(dl_ofdma, bool, 0644);
++MODULE_PARM_DESC(dl_ofdma, "Enable downlink OFDMA for new station records on all radios");
++
+ static u8
+ mt7996_mcu_get_sta_nss(u16 mcs_map)
+ {
+@@ -1897,7 +1901,7 @@
+ 			       link_conf->he_mu_beamformer ||
+ 			       link_conf->vht_mu_beamformer ||
+ 			       link_conf->vht_mu_beamformee;
+-	muru->cfg.ofdma_dl_en = true;
++	muru->cfg.ofdma_dl_en = READ_ONCE(dl_ofdma);
+ 
+ 	if (link_sta->vht_cap.vht_supported)
+ 		muru->mimo_dl.vht_mu_bfee =
