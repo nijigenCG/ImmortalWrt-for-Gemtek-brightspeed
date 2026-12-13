@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mt76
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 
 PKG_LICENSE:=BSD-3-Clause-Clear
 PKG_LICENSE_FILES:=
@@ -20,6 +20,7 @@ PKG_CONFIG_DEPENDS += \
 	CONFIG_PACKAGE_MAC80211_DEBUGFS \
 	CONFIG_PACKAGE_MT7996_NPU \
 	CONFIG_PACKAGE_xr1710g-pure-ap-profile \
+	CONFIG_TARGET_airoha_an7581_DEVICE_gemtek_xr1710g \
 	CONFIG_PACKAGE_kmod-mt76-usb \
 	CONFIG_PACKAGE_kmod-mt76x02-common \
 	CONFIG_PACKAGE_kmod-mt76x0-common \
@@ -335,8 +336,10 @@ endef
 # Select the Pure-AP WDMA layout before bridger can install its first flow.
 # Keep the existing rc.local fallback for upgrades with old module options.
 ifeq ($(CONFIG_PACKAGE_MT7996_NPU)$(CONFIG_PACKAGE_xr1710g-pure-ap-profile),yy)
+  # Avoid the persistent low-rate state after multi-user downlink traffic.
+  # Keep the driver default for other boards and non-Pure-AP builds.
   define KernelPackage/mt7996e/airoha/an7581
-    MODPARAMS:=npu_tx_band_map=2
+    MODPARAMS:=npu_tx_band_map=2$(if $(filter y,$(CONFIG_TARGET_airoha_an7581_DEVICE_gemtek_xr1710g)), dl_ofdma=0)
   endef
 endif
 
