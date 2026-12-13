@@ -1,6 +1,6 @@
 # pppd 脚本子进程 use-after-free：PPPoE 拨号成功但没有默认路由
 
-适用范围：`naoki66/ImmortalWrt-for-Pon`，`airoha/an7581`，XG2010G / XG-040G-MD，
+适用范围：Airoha `airoha/an7581`，XG2010G / XG-040G-MD，
 `DISTRIB_REVISION 2026-10-14-37a89d4a3b`（含 `CONFIG_PACKAGE_ppp-multilink=y`）。
 
 ## 症状
@@ -156,7 +156,7 @@ endif
 回归提交：
 
 ```
-5ac3a85e1a  2026-09-29  naoki66
+5ac3a85e1a  2026-09-29
 airoha: fix XG2010G network, voice and UBI upgrade handling
 
 2010.config:

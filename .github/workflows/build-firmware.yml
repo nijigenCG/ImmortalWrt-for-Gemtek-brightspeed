@@ -75,11 +75,10 @@ jobs:
           esac
           release_tag="${build_date}-${repo_commit}"
           release_model="$device_model"
-          version_dist="ImmortalWrt naoki66 $device_model"
+          version_dist="ImmortalWrt nijigenCG $device_model"
           if [[ "$CONFIG_SEED" == 1710-ap-only.config ]]; then
             release_tag="xr1710g-pure-ap-$release_tag"
             release_model="$device_model Pure-AP"
-            version_dist="ImmortalWrt nijigenCG $device_model"
           fi
           echo "device_model=$device_model" >> $GITHUB_OUTPUT
           echo "version_dist=$version_dist" >> "$GITHUB_OUTPUT"
@@ -257,15 +256,7 @@ jobs:
         env:
           RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
         run: |
-          {
-            printf '%s\n' "$RELEASE_NOTES"
-            echo ""
-            echo "---"
-            echo ""
-            echo "如果您觉得对您有帮助，请我喝杯咖啡吧，让我更有动力持续更新。"
-            echo ""
-            echo '<img width="400" height="400" alt="c6ea388c976395326514814f80d512d5" src="https://github.com/user-attachments/assets/0ac90d58-ac73-4dc1-b926-276e539e5d0f" />'
-          } > /tmp/release_body.md
+          printf '%s\n' "$RELEASE_NOTES" > /tmp/release_body.md
           {
             echo "body<<EOF"
             cat /tmp/release_body.md

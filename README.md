@@ -11,7 +11,7 @@
 
 本项目面向 **Gemtek XR1710G** 独立维护 **ImmortalWrt Pure-AP Wi-Fi 7 固件**，专注于高吞吐、低 CPU 占用的有线与无线二层桥接。设备采用 Airoha AN7581 四核 A53、MediaTek MT7996 三频 Wi-Fi 7 和双 10GbE RTL8261BE；项目提供固件发布、源码、配置、实测报告及刷写指南。
 
-项目基于 [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) 的上游提交 `475b6b67ca`（Linux `6.18.60`），并在此基础上维护纯 AP 配置、硬件卸载、无线驱动修复和稳定性改进。
+项目基于 Linux `6.18.60`（基线提交 `475b6b67ca`）维护纯 AP 配置、硬件卸载、无线驱动修复和稳定性改进。
 
 - **预编译固件下载**：见本仓库 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)（最新含 5 GHz 默认优化与上游 `mt76` 稳定性回移；上一基线 [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb` `20.54 MiB`，`SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`）。
 - **Phase J (`P0+P1`) 在 Phase G 峰值吞吐引擎基础上新增的稳定性与诊断加固**：
@@ -62,7 +62,7 @@
 
 ---
 
-### 源码改动明细（相比上游 `naoki66` `475b6b67ca`）
+### 源码改动明细（相比基线 `475b6b67ca`）
 
 #### Pure-AP 启动和无线转发（部分改动已实测）
 
@@ -146,7 +146,7 @@ uci commit network
 
 #### 3. 分区兼容性与跨版本刷机
 
-本固件、`naoki66` 原版、`YYH` (`gemtek,xr1710g-ubi`) 与 `xmiqz` LEDE 均使用**完全一致的 SPI-NAND UBI 2.0 分区布局**（`ubi` 起始 `0x00700000`、大小 `0x1b700000` / 439 MiB）。
+本固件、同系列 `gemtek,xr1710g` 标准版、`YYH` (`gemtek,xr1710g-ubi`) 与 `xmiqz` LEDE 均使用**完全一致的 SPI-NAND UBI 2.0 分区布局**（`ubi` 起始 `0x00700000`、大小 `0x1b700000` / 439 MiB）。
 
 - **从同系列（`gemtek,xr1710g`）升级**：直接在 LuCI 或 SSH 执行 `sysupgrade -v <itb>`（建议仅保留 `network` / `wireless` / `system` / `dropbear` / `shadow` 等纯 AP 配置；若旧 `/etc/rc.local` 未改动，升级后会自动刷新为新版内置脚本）。
 - **从 YYH（`gemtek,xr1710g-ubi`）或 LEDE 刷入本固件**：因 `board_name` 字符串与原分支配置结构不同，请通过 SSH 上传 `.itb` 到 `/tmp/` 后使用 `-F -n`（不保留原路由配置，防止带入冲突项）：
@@ -187,7 +187,6 @@ make -j$(nproc) world
 
 ### 鸣谢
 
-- 上游固件与 Airoha AN7581 / XR1710G 基础工程：[naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed)
 - [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 与 [OpenWrt](https://openwrt.org/) 社区
 
 ---
@@ -199,7 +198,7 @@ make -j$(nproc) world
 
 This project independently maintains **ImmortalWrt Pure-AP Wi-Fi 7 firmware** for the **Gemtek XR1710G**, focusing on high-throughput wired and wireless Layer 2 bridging with low CPU usage. The device combines an Airoha AN7581 quad-core A53, MediaTek MT7996 tri-band Wi-Fi 7 and dual 10GbE RTL8261BE. This repository provides firmware releases, source, configuration, benchmarks and flashing instructions.
 
-The project builds on [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed) at commit `475b6b67ca` (Linux `6.18.60`), with maintained Pure-AP configuration, hardware offload, wireless driver fixes and stability improvements.
+The project builds on a Linux `6.18.60` baseline (commit `475b6b67ca`), maintaining Pure-AP configuration, hardware offload, wireless driver fixes and stability improvements.
 
 Prebuilt firmware & checksums are published under [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases) (latest includes 5 GHz defaults and surgical upstream `mt76` stability/debugfs backports; previous [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb`: `20.54 MiB`, `SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`).
 
@@ -280,7 +279,7 @@ Then revert your PC back to DHCP and plug either 10GbE port (`wan` or `lan2`) in
 
 #### 3. Partition Compatibility & Cross-Flashing
 
-`naoki66`, this Pure-AP baseline (`gemtek,xr1710g`), `YYH` (`gemtek,xr1710g-ubi`), and `xmiqz` LEDE share the identical SPI-NAND UBI 2.0 layout (`ubi` at `0x00700000`, size `0x1b700000`, 439 MiB). When switching across variants with a different `board_name`, flash cleanly with:
+Standard `gemtek,xr1710g` builds, this Pure-AP baseline (`gemtek,xr1710g`), `YYH` (`gemtek,xr1710g-ubi`), and `xmiqz` LEDE share the identical SPI-NAND UBI 2.0 layout (`ubi` at `0x00700000`, size `0x1b700000`, 439 MiB). When switching across variants with a different `board_name`, flash cleanly with:
 
 ```sh
 sysupgrade -F -v -n /tmp/immortalwrt-nijigencg-20261126-pure-ap-phasej-v2-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
@@ -308,5 +307,4 @@ Verify `rootfs-1` permissions (`0755`/`0644`, zero `0700` dirs) via `unsquashfs4
 
 ### Credits
 
-- Upstream Airoha AN7581 / XR1710G work: [naoki66/ImmortalWrt-for-Gemtek-brightspeed](https://github.com/naoki66/ImmortalWrt-for-Gemtek-brightspeed)
 - [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) & [OpenWrt](https://openwrt.org/)

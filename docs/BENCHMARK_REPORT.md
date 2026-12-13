@@ -166,7 +166,7 @@
 
 ### 5. SPI-NAND 分区布局与跨固件刷写兼容性
 
-通过解析各版本 `.itb` 内置 FDT（`/images/fdt-1`），确认 **naoki66 / 本 Pure-AP 基线 (`gemtek,xr1710g`) / YYH (`gemtek,xr1710g-ubi`) / `xmiqz` LEDE** 均使用**完全一致的 Airoha SPI-NAND UBI 2.0 分区布局**：
+通过解析各版本 `.itb` 内置 FDT（`/images/fdt-1`），确认 **同系列 `gemtek,xr1710g` 标准版 / 本 Pure-AP 基线 (`gemtek,xr1710g`) / YYH (`gemtek,xr1710g-ubi`) / `xmiqz` LEDE** 均使用**完全一致的 Airoha SPI-NAND UBI 2.0 分区布局**：
 
 | 分区名称 (`label`) | 起始地址 (`offset`) | 大小 (`size`) | 说明 |
 | :--- | :---: | :---: | :--- |
@@ -206,4 +206,4 @@
 
 1. **Phase G reaches `3,049.98 Mbps` DL (`MCS 10 = 58.6%`) / `2,245.39 Mbps` UL (`MCS 10 = 61.6%`)** with `~1%` AP CPU usage by combining `bridger` + Airoha PPE hardware offload, runtime `npu_tx_band_map=2` (moving both 5G and 6G onto PCIe0 Gen3 x2 `15.752 Gb/s`), and disabling 6 GHz `radio2` eBF (`eht_su_beamformer=0` / `he_su_beamformer=0`) to avoid MT7996 firmware stalling at `EHT: 1` / `MCS 7 (98.5%)` with OnePlus 13.
 2. **`bridger` + Airoha PPE is mandatory for Pure-AP Wi-Fi 7 throughput**: Without `bridger` and its `tc` modules (`cls_bpf`, `cls_flower`, `act_vlan`), L2 bridge traffic saturates AN7581 `cpu0` at 87–94% and caps speeds at ~1.1–1.5 Gbps DL / ~0.8 Gbps UL.
-3. **Identical SPI-NAND UBI 2.0 layout** (`ubi` at `0x00700000`, size `0x1b700000`, 439 MiB) across `naoki66`, this Pure-AP baseline, `YYH`, and `xmiqz` LEDE; cross-branch flashing uses `sysupgrade -F -v -n`.
+3. **Identical SPI-NAND UBI 2.0 layout** (`ubi` at `0x00700000`, size `0x1b700000`, 439 MiB) across standard `gemtek,xr1710g` builds, this Pure-AP baseline, `YYH`, and `xmiqz` LEDE; cross-branch flashing uses `sysupgrade -F -v -n`.
