@@ -5,7 +5,7 @@
 [![Build Status](https://img.shields.io/github/actions/workflow/status/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/build-firmware.yml?branch=master&label=Build)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/actions/workflows/build-firmware.yml)
 [![Upstream](https://img.shields.io/badge/upstream-immortalwrt-blue)](https://github.com/immortalwrt/immortalwrt)
 [![Kernel](https://img.shields.io/badge/kernel-6.18.60-red)](https://www.kernel.org/)
-[![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange)]()
+![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange)
 [![License](https://img.shields.io/badge/license-GPL--2.0-green)](https://spdx.org/licenses/GPL-2.0-only.html)
 
 ## Overview
@@ -14,7 +14,7 @@ This project independently maintains **ImmortalWrt Pure-AP Wi-Fi 7 firmware** fo
 
 The project builds on a Linux `6.18.60` baseline (commit `475b6b67ca`), maintaining Pure-AP configuration (`1710-ap-only.config`), hardware offload, wireless driver fixes, and stability improvements.
 
-Prebuilt firmware & checksums are published under [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases) (previous baseline [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb`: `20.54 MiB`, `SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`).
+Prebuilt firmware & checksums are published under [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases) (latest [`xr1710g-pure-ap-20261213-35267a92`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261213-35267a92) includes the 5 GHz multi-user slowdown workaround, 5 GHz defaults, and surgical upstream `mt76` stability/debugfs backports; previous baseline [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb`: `20.54 MiB`, `SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`).
 
 - **Kept for maximum L2 AP bridge performance**:
   - Airoha **NPU (`0.1111`)** + **PPE / PPE2 / L2B** hardware offload with **`bridger`** eBPF bridge acceleration (`cls_bpf`, `cls_flower`, `act_vlan`).
