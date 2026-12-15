@@ -1,0 +1,43 @@
+From: nijigenCG <nijigenCG@users.noreply.github.com>
+Subject: [PATCH] wifi: mt76: mt7996: coalesce device-wide ALL_STA_INFO MCU polls
+
+UNI_ALL_STA_TXRX_RATE queries all stations across the device rather
+than a single radio, so invoking it independently from all three band
+watchdogs triples MCU polling traffic. Rate-limit the device-wide
+query to once per ~500 ms under the device mutex while keeping per-PHY
+stats updates intact.
+
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -484,6 +484,7 @@
+ 	struct mac_address radio_addrs[MT7996_MAX_RADIOS];
+ 
+ 	struct mt7996_hif *hif2;
++	unsigned long sta_poll_after;
+ 	struct mt7996_reg_desc reg;
+ 	u8 q_id[MT7996_MAX_QUEUE];
+ 	u32 q_int_mask[MT7996_MAX_QUEUE];
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -3192,10 +3192,17 @@
+ 
+ 		mt7996_mac_update_stats(phy);
+ 
+-		mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_RATE);
+-		if (mtk_wed_device_active(&phy->dev->mt76.mmio.wed)) {
+-			mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_ADM_STAT);
+-			mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_MSDU_COUNT);
++		/* ALL_STA_INFO targets the device, not a radio. The device
++		 * mutex serializes all watchdogs, including after a band stop.
++		 */
++		if (!phy->dev->sta_poll_after ||
++		    time_after_eq(jiffies, phy->dev->sta_poll_after)) {
++			phy->dev->sta_poll_after = jiffies + 5 * MT7996_WATCHDOG_TIME;
++			mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_RATE);
++			if (mtk_wed_device_active(&mphy->dev->mmio.wed)) {
++				mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_ADM_STAT);
++				mt7996_mcu_get_all_sta_info(phy, UNI_ALL_STA_TXRX_MSDU_COUNT);
++			}
+ 		}
+ 	}
+ 

@@ -66,6 +66,7 @@
 
 #### Pure-AP 启动和无线转发（部分改动已实测）
 
+- **MT7996 / NPU 底层收发与统计优化（实机验证采纳）**。`mt76`（`PKG_RELEASE=8`）新增 5 项已逐项实机验证的底层修复与优化：① 为 MT7996 `MT_RXQ_NPU1` 启用 NAPI `defer_hard_irqs=1` 与 `gro_flush_timeout=20000 ns`（实测本机上行 NPU1 中断下降 99.94%、AP 平均 CPU 下降 40.5%）；② WTBL 空口时间出现负增量时重选窗口复读并独立钳位，消除 32 位回绕式异常跳变；③ 修正 `tx_retries` 被重复累加进 `tx_failed` 的统计错误；④ 合并三频 watchdog 重复发送的设备级 `ALL_STA_INFO` MCU 查询至约 500 ms 一组（实测 `mt7996e` 中断下降 30%–40%）；⑤ 修正 6 GHz 同时下发 FILS/UBPR 变更时的 `inband_discov` 帧类型标记错配。
 - **6 GHz 主动广播探测响应（`unsol_bcast_probe_resp_interval=20`）**。`wifi-scripts` 新增 `unsol_bcast_probe_resp_interval`（`0..20` TU）配置项，并在驱动支持 `NL80211_EXT_FEATURE_UNSOL_BCAST_PROBE_RESP` 时，为可见且非 MBSSID 非发送态的 6 GHz AP 默认启用 `20` TU 主动广播探测响应（由 MT7996 固件卸载发送，同时在 2.4/5 GHz RNR 中置位对应标志），加快 Wi-Fi 6E/7 终端被动扫描发现 6 GHz 热点。自动跳过隐藏 SSID 与手动配置 `fils_discovery_max_interval` 的场景，避免冲突；如需关闭可设 `uci set wireless.<iface>.unsol_bcast_probe_resp_interval='0'`。
 - **5 GHz 持续降速规避**。XR1710G Pure-AP 的 NPU 构建在加载模块时设置 `dl_ofdma=0`。双机小包下行曾使多个 5 GHz 终端持续停在 MCS 2。该设置在三频关闭下行 OFDMA，可能降低密集终端的调度效率。它不改变上行 OFDMA、功率或带宽。适用范围、恢复方法与未触发故障的对照见[实测记录](docs/XR1710G-MU-SLOWDOWN.md)。
 
@@ -225,6 +226,7 @@ See the full analysis, Phase G PCIe0 & 6 GHz eBF A/B experiments, and server tun
 
 #### Pure-AP startup and wireless forwarding (partially tested)
 
+- **MT7996 / NPU RX, polling, and telemetry fixes (hardware-verified)**. `mt76` (`PKG_RELEASE=8`) adds five individually hardware-tested patches: (1) enable NAPI `defer_hard_irqs=1` and `gro_flush_timeout=20000 ns` on MT7996 `MT_RXQ_NPU1` (-99.94% AP-local UL NPU1 IRQs, -40.5% avg AP CPU); (2) re-select the WTBL window and re-read on backwards airtime deltas to eliminate false 32-bit wraparound jumps; (3) stop counting successful `tx_retries` as `tx_failed`; (4) coalesce redundant tri-band device-wide `ALL_STA_INFO` MCU polls to ~500 ms (-30% to -40% `mt7996e` IRQs); (5) derive 6 GHz in-band discovery `tx_type` from the template actually built when FILS/UBPR change flags arrive together.
 - **6 GHz unsolicited broadcast Probe Response (`unsol_bcast_probe_resp_interval=20`)**. `wifi-scripts` adds the `unsol_bcast_probe_resp_interval` (`0..20` TUs) UCI option and defaults it to `20` TUs on visible transmitting 6 GHz AP BSSes when the driver advertises `NL80211_EXT_FEATURE_UNSOL_BCAST_PROBE_RESP` (firmware-offloaded on MT7996, with the RNR active bit set on co-located bands) to speed up 6 GHz passive discovery. Hidden SSIDs, non-transmitted MBSSID BSSes, and raw `fils_discovery_max_interval` overrides are respected without conflict; set `unsol_bcast_probe_resp_interval='0'` in UCI to disable.
 - **Persistent 5 GHz slowdown**. XR1710G Pure-AP builds with NPU support load `mt7996e` with `dl_ofdma=0`. This avoids a reproduced MCS 2 slowdown after concurrent small-packet downloads. It disables downlink OFDMA on all three bands and may reduce scheduling efficiency in dense deployments. Uplink OFDMA, channel widths and transmit power are unchanged. See the [test results and rollback](docs/XR1710G-MU-SLOWDOWN.md).
 

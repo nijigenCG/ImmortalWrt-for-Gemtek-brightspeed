@@ -1,0 +1,36 @@
+From: nijigenCG <nijigenCG@users.noreply.github.com>
+Subject: [PATCH] wifi: mt76: mt7996: set in-band discovery tx_type from selected template
+
+When BSS_CHANGED_FILS_DISCOVERY and BSS_CHANGED_UNSOL_BCAST_PROBE_RESP
+arrive together with fils_discovery.max_interval == 0 and UBPR enabled,
+mt7996_mcu_beacon_inband_discov() built a UBPR template but tagged
+discov->tx_type as FILS. Derive tx_type from the template actually
+selected.
+
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -3811,6 +3811,7 @@
+ 	enum nl80211_band band;
+ 	struct tlv *tlv;
+ 	u8 *buf, interval;
++	bool fils = false;
+ 	int len;
+ 
+ 	if (!mphy)
+@@ -3829,6 +3830,7 @@
+ 
+ 	if (changed & BSS_CHANGED_FILS_DISCOVERY &&
+ 	    link_conf->fils_discovery.max_interval) {
++		fils = true;
+ 		interval = link_conf->fils_discovery.max_interval;
+ 		skb = ieee80211_get_fils_discovery_tmpl(hw, vif,
+ 							link_conf->link_id);
+@@ -3862,7 +3864,7 @@
+ 	discov = (struct bss_inband_discovery_tlv *)tlv;
+ 	discov->tx_mode = OFFLOAD_TX_MODE_SU;
+ 	/* 0: UNSOL PROBE RESP, 1: FILS DISCOV */
+-	discov->tx_type = !!(changed & BSS_CHANGED_FILS_DISCOVERY);
++	discov->tx_type = fils;
+ 	discov->tx_interval = interval;
+ 	discov->prob_rsp_len = cpu_to_le16(MT_TXD_SIZE + skb->len);
+ 	discov->enable = true;

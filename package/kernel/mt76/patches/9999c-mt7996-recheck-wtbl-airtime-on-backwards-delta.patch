@@ -1,0 +1,44 @@
+From: nijigenCG <nijigenCG@users.noreply.github.com>
+Subject: [PATCH] wifi: mt76: mt7996: re-select WTBL window on backwards airtime delta
+
+Transient WTBL window reads can return 0 and cause a huge wraparound
+jump in reported TX/RX airtime. Re-select the WTBL LMAC window and
+re-read once on a negative signed delta, clamping any still-negative
+direction independently without discarding the healthy direction.
+
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -131,11 +131,29 @@
+ 			u32 tx_last = msta_link->airtime_ac[i];
+ 			u32 rx_last = msta_link->airtime_ac[i + 4];
+ 
+-			msta_link->airtime_ac[i] = mt76_rr(dev, addr);
+-			msta_link->airtime_ac[i + 4] = mt76_rr(dev, addr + 4);
++			u32 tx = mt76_rr(dev, addr);
++			u32 rx = mt76_rr(dev, addr + 4);
+ 
+-			tx_time[i] = msta_link->airtime_ac[i] - tx_last;
+-			rx_time[i] = msta_link->airtime_ac[i + 4] - rx_last;
++			/* A small forward delta across a real u32 wrap is valid.
++			 * Re-select the WTBL window before accepting a backwards
++			 * sample. Keep the unaffected direction independent.
++			 */
++			if (unlikely((s32)(tx - tx_last) < 0 ||
++				     (s32)(rx - rx_last) < 0)) {
++				u32 tx_first = tx, rx_first = rx;
++
++				addr = mt7996_mac_wtbl_lmac_addr(dev, idx, 20 + 2 * i);
++				tx = mt76_rr(dev, addr);
++				rx = mt76_rr(dev, addr + 4);
++				dev_info_ratelimited(dev->mt76.dev,
++					"ADM wcid=%u ac=%d prev=%u/%u first=%u/%u retry=%u/%u\n",
++					idx, i, tx_last, rx_last, tx_first, rx_first, tx, rx);
++			}
++
++			msta_link->airtime_ac[i] = tx;
++			msta_link->airtime_ac[i + 4] = rx;
++			tx_time[i] = max_t(s32, tx - tx_last, 0);
++			rx_time[i] = max_t(s32, rx - rx_last, 0);
+ 
+ 			if ((tx_last | rx_last) & BIT(30))
+ 				clear = true;
