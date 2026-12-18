@@ -1,0 +1,21 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] net: airoha: npu: acknowledge only the requested WLAN RX IRQ
+
+Backport for the XR1710G 6.18.60 tree. Do not acknowledge a second
+queue while servicing the first one.
+
+Link: https://lists.openwall.net/netdev/2026/12/11/54
+Fixes: 03b7ca3ee5e1 ("net: airoha: npu: Add wlan irq management callbacks")
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+---
+--- a/drivers/net/ethernet/airoha/airoha_npu.c
++++ b/drivers/net/ethernet/airoha/airoha_npu.c
+@@ -622,7 +622,7 @@
+ 	u32 val;
+ 
+ 	regmap_read(npu->regmap, REG_IRQ_STATUS, &val);
+-	return val;
++	return val & NPU_IRQ_RX_MASK(q);
+ }
+ 
+ static void airoha_npu_wlan_irq_enable(struct airoha_npu *npu, int q)

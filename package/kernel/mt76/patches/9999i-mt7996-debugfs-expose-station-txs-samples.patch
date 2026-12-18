@@ -1,0 +1,59 @@
+From: nijigenCG <nijigenCG@users.noreply.github.com>
+Subject: [PATCH] wifi: mt76: mt7996: expose per-station TXS BW/MCS/NSS samples in debugfs
+
+Add a read-only per-station debugfs file `txs_samples` exposing the
+existing per-link TX status bandwidth, MCS, and NSS histograms under
+RCU with READ_ONCE(). No additional polling or datapath overhead.
+
+--- a/mt7996/debugfs.c
++++ b/mt7996/debugfs.c
+@@ -1210,11 +1210,49 @@
+ 
+ DEFINE_SHOW_ATTRIBUTE(mt7996_ba_state);
+ 
++/* TX status samples per link, not packet counts. No additional polling. */
++static int mt7996_sta_txs_show(struct seq_file *s, void *data)
++{
++	struct ieee80211_sta *sta = s->private;
++	struct mt7996_sta *msta = (void *)sta->drv_priv;
++	unsigned int id, i;
++
++	rcu_read_lock();
++	for (id = 0; id < ARRAY_SIZE(msta->link); id++) {
++		struct mt7996_sta_link *link = mt7996_sta_link(msta, id);
++		struct mt76_sta_stats *stats;
++
++		if (!link)
++			continue;
++
++		stats = &link->wcid.stats;
++		seq_printf(s, "link=%u wcid=%u band=%u\n", id,
++			   link->wcid.idx, link->wcid.phy_idx);
++		seq_puts(s, "bw_mhz");
++		for (i = 0; i < ARRAY_SIZE(stats->tx_bw); i++)
++			seq_printf(s, " %u=%llu", 20U << i,
++				   READ_ONCE(stats->tx_bw[i]));
++		seq_puts(s, "\nmcs");
++		for (i = 0; i < ARRAY_SIZE(stats->tx_mcs); i++)
++			seq_printf(s, " %u=%llu", i, READ_ONCE(stats->tx_mcs[i]));
++		seq_puts(s, "\nnss");
++		for (i = 0; i < ARRAY_SIZE(stats->tx_nss); i++)
++			seq_printf(s, " %u=%llu", i + 1, READ_ONCE(stats->tx_nss[i]));
++		seq_putc(s, '\n');
++	}
++	rcu_read_unlock();
++
++	return 0;
++}
++
++DEFINE_SHOW_ATTRIBUTE(mt7996_sta_txs);
++
+ void mt7996_sta_add_debugfs(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+ 			    struct ieee80211_sta *sta, struct dentry *dir)
+ {
+ 	debugfs_create_file("hw-queues", 0400, dir, sta, &mt7996_queues_fops);
+ 	debugfs_create_file("ba_state", 0400, dir, sta, &mt7996_ba_state_fops);
++	debugfs_create_file("txs_samples", 0400, dir, sta, &mt7996_sta_txs_fops);
+ }
+ 
+ static ssize_t mt7996_link_sta_fixed_rate_set(struct file *file,

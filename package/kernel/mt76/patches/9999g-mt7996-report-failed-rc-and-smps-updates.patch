@@ -1,0 +1,55 @@
+From: nijigenCG <nijigenCG@users.noreply.github.com>
+Subject: [PATCH] wifi: mt76: mt7996: report failed link rate and SMPS updates
+
+Log rate-limited warnings when slow-path MCU rate-control or SMPS
+updates fail in mt7996_mac_sta_rc_work() instead of silently ignoring
+the return code. Zero datapath overhead.
+
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -3156,6 +3156,8 @@
+ 	list_splice_init(&dev->sta_rc_list, &list);
+ 
+ 	while (!list_empty(&list)) {
++		int ret;
++
+ 		msta_link = list_first_entry(&list, struct mt7996_sta_link,
+ 					     rc_list);
+ 		list_del_init(&msta_link->rc_list);
+@@ -3174,15 +3176,27 @@
+ 
+ 		if (changed & (IEEE80211_RC_SUPP_RATES_CHANGED |
+ 			       IEEE80211_RC_NSS_CHANGED |
+-			       IEEE80211_RC_BW_CHANGED))
+-			mt7996_mcu_add_rate_ctrl(dev, msta_link->sta, vif,
+-						 msta_link->wcid.link_id,
+-						 true);
+-
+-		if (changed & IEEE80211_RC_SMPS_CHANGED)
+-			mt7996_mcu_set_fixed_field(dev, msta_link->sta, NULL,
+-						   msta_link->wcid.link_id,
+-						   RATE_PARAM_MMPS_UPDATE);
++			       IEEE80211_RC_BW_CHANGED)) {
++			ret = mt7996_mcu_add_rate_ctrl(dev, msta_link->sta, vif,
++						       msta_link->wcid.link_id,
++						       true);
++			if (ret)
++				dev_warn_ratelimited(dev->mt76.dev,
++					"RC wcid=%u link=%u changed=%#x err=%d\n",
++					msta_link->wcid.idx, msta_link->wcid.link_id,
++					changed, ret);
++		}
++
++		if (changed & IEEE80211_RC_SMPS_CHANGED) {
++			ret = mt7996_mcu_set_fixed_field(dev, msta_link->sta,
++							 NULL, msta_link->wcid.link_id,
++							 RATE_PARAM_MMPS_UPDATE);
++			if (ret)
++				dev_warn_ratelimited(dev->mt76.dev,
++					"SMPS wcid=%u link=%u err=%d\n",
++					msta_link->wcid.idx, msta_link->wcid.link_id,
++					ret);
++		}
+ 
+ 		spin_lock_bh(&dev->mt76.sta_poll_lock);
+ 	}

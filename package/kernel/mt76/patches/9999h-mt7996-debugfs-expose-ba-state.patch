@@ -1,0 +1,61 @@
+From: nijigenCG <nijigenCG@users.noreply.github.com>
+Subject: [PATCH] wifi: mt76: mt7996: expose cached BA negotiation and link A-MSDU state
+
+Add a read-only per-station debugfs file `ba_state` reporting each
+active link's WCID and `hw_amsdu` flag alongside cached TX/RX Block Ack
+window size and A-MSDU state. Non-blocking (`mutex_trylock`), zero
+datapath overhead.
+
+--- a/mt7996/debugfs.c
++++ b/mt7996/debugfs.c
+@@ -1171,10 +1171,50 @@
+ 
+ DEFINE_SHOW_ATTRIBUTE(mt7996_queues);
+ 
++static int mt7996_ba_state_show(struct seq_file *s, void *data)
++{
++	struct ieee80211_sta *sta = s->private;
++	struct mt7996_sta *msta = (struct mt7996_sta *)sta->drv_priv;
++	struct mt7996_phy *phy = mt7996_vif_link_phy(&msta->vif->deflink);
++	struct mt7996_dev *dev;
++	int i;
++
++	if (!phy)
++		return -ENODEV;
++
++	dev = phy->dev;
++	if (!mutex_trylock(&dev->mt76.mutex))
++		return -EBUSY;
++
++	for (i = 0; i < IEEE80211_MLD_MAX_NUM_LINKS; i++) {
++		struct mt7996_sta_link *link;
++
++		link = mt7996_sta_link_protected(dev, msta, i);
++		if (link)
++			seq_printf(s, "link=%d wcid=%u hw_amsdu=%u\n",
++				   i, link->wcid.idx, link->wcid.amsdu);
++	}
++
++	for (i = 0; i < IEEE80211_NUM_TIDS; i++) {
++		if (msta->ba_tx_mask & BIT(i))
++			seq_printf(s, "tx tid=%d win=%u amsdu=%u\n", i,
++				   msta->ba_tx[i].buf_size, msta->ba_tx[i].amsdu);
++		if (msta->ba_rx_mask & BIT(i))
++			seq_printf(s, "rx tid=%d win=%u amsdu=%u\n", i,
++				   msta->ba_rx[i].buf_size, msta->ba_rx[i].amsdu);
++	}
++
++	mutex_unlock(&dev->mt76.mutex);
++	return 0;
++}
++
++DEFINE_SHOW_ATTRIBUTE(mt7996_ba_state);
++
+ void mt7996_sta_add_debugfs(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+ 			    struct ieee80211_sta *sta, struct dentry *dir)
+ {
+ 	debugfs_create_file("hw-queues", 0400, dir, sta, &mt7996_queues_fops);
++	debugfs_create_file("ba_state", 0400, dir, sta, &mt7996_ba_state_fops);
+ }
+ 
+ static ssize_t mt7996_link_sta_fixed_rate_set(struct file *file,
