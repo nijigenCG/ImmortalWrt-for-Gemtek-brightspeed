@@ -13,7 +13,9 @@
 
 项目基于 Linux `6.18.60`（基线提交 `475b6b67ca`）维护纯 AP 配置、硬件卸载、无线驱动修复和稳定性改进。
 
-- **预编译固件下载**：见本仓库 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)（最新含 5 GHz 默认优化与上游 `mt76` 稳定性回移；上一基线 [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb` `20.54 MiB`，`SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`）。
+- **预编译固件下载**：见本仓库 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)：
+  - **最新双槽 A/B 签名版（推荐，需搭配 [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0)）**：[`xr1710g-pure-ap-ab-20261220-ce0bee53`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261220-ce0bee53)（`.tar` `SHA256: 37ae2cb4056158432479dcb33627ab06c9fdac06eabfe736eba7364fda165815`）。
+  - **最新单槽 `sysupgrade` 版（原版 U-Boot 适用）**：[`xr1710g-pure-ap-20261220-ce0bee53`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261220-ce0bee53)（`.itb` `SHA256: 0d8e65277a217227289ab5ce80b23c77a0678e0bd95cd0ac0542de5dd5140e57`）。
 - **Phase J (`P0+P1`) 在 Phase G 峰值吞吐引擎基础上新增的稳定性与诊断加固**：
   - **P0（`mt76` / NPU / RRO 稳定性大修）**：解包修复上游原双层包装未生效的 `128/129/132/134`（Full-Reset/L1 SER NPU 自愈）；加固 `126-v2` NPU RX 环防越界/防死锁；合入 `openwrt/mt76` 11 月 24 个核心修复（HW-RRO `qos_ctl` 修 CCMP 重放误丢包、GCMP-256/BIGTK PN 保护、TWT/MLD PS-sync 保护非 MLD IoT 设备、WTBL 竞态与 L1 SER 信道恢复）；合入 `yahuisme` `913`（NPU 多描述符 TXFREE 线性化防越界读）与 `914`（RRO 页面防泄漏）；移除风险死补丁 `133`。
   - **Phase J v3 (`20261211`, 5 GHz 默认优化与上游 `mt76` 精准回移)**：`03_wireless` 将 5 GHz (`radio1`) 默认主信道切至无邻居重叠的 UNII-1 **`44`**（`EHT160`、`txpower='30'` 保持不变），默认全关 VHT/HE/EHT 6 项 TX Beamformer（根除 MT7996 Band 1 Sounding 导致 5 GHz 全站锁死 `MCS 2`），修正 `background_radar='0'`；精准回移 5 项上游 OpenWrt/`mt76` 稳定性与诊断修复（`222` RX 头间隙越界丢弃 `a1b7ca9e`、`223` 固件加载超时释放信号量 `061fbf42`、`224` 清理 TX status 残留控制字段 `fae026e5`、`915` 适配 `913` 的 TX status 越界读防护 `2c244565`、`Makefile` 启用 `CONFIG_MAC80211_DEBUGFS` 暴露每终端 debugfs `789ea1cb`）。
@@ -26,6 +28,50 @@
     - **精简纯 AP 管理与诊断**：`luci-base`（`luci-theme-bootstrap` 轻量网页管理）、`uhttpd`（HTTP `:80`）、`dropbear` SSH（`:22`）、最小化 `firewall4` 网桥防火墙、Airoha 硬件管理套件（风扇控制 `luci-app-airoha-fancontrol`、NPU `luci-app-airoha-npu`、恢复与出厂工具），内置 `iperf3`、`ethtool-full`、`iw`、`tcpdump`、`i2c-tools`。
   - **永久精简冗余路由器组件**：
     - 彻底移除 `ppp*`、`dnsmasq*`、`odhcpd*`、`kmod-nft-fullcone`、`luci-app-firewall`、`kmod-nf-nathelper`、`luci-theme-argon`、`ruby` 及所有 VPN / 代理 / DDNS / UPnP 插件，杜绝 DHCP 冲突与后台杂音。
+
+---
+
+### 迭代路线与各阶段提升总结
+
+本项目坚持 **「单变量隔离 → A/B 双槽试运行 → A/B/A 实机交叉验证 → 仅合入有实测收益或零回归根因修复」** 的演进原则。
+
+#### 1. 各阶段核心提升总览
+
+| 阶段 / 版本 | 核心改动与根因修复 | 实测量化提升（一加 13 ↔ 10GbE `fnOS`） | 详细报告 |
+| :--- | :--- | :--- | :--- |
+| **Phase B v2**（纯 AP 基线） | 完整保留 Airoha NPU/PPE + `bridger` eBPF 二层卸载，移除路由/DHCP 冗余；修正 EHT320 Sounding 位移与 `max_amsdu_num=31` | 6 GHz DL 从传统无 `bridger` 固件的 `1.1–1.5 Gbps`（CPU 87%–94%）跃升至 **`2.36–2.71 Gbps`**，AP CPU 降至 **`~1%`** | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
+| **Phase G**（PCIe0 分流 + eBF 排障） | 新增 `npu_tx_band_map=2` 将 5G/6G 上下行全切至 PCIe0 Gen3 x2（`15.75 Gbps`）；修复 EHT320 BF/HE/RC 同步；定位 6G eBF 导致 MCS 7 锁速 | 6 GHz DL 突破 **`2.78–3.05 Gbps`**，UL 达 **`2.25 Gbps`**，摆脱 PCIe2 Gen2 x1 带宽瓶颈 | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
+| **Phase J v2 / v3**（冷启动固化 + 5G 默认优化） | 内置 `npu_tx_band_map=2`、四核 IRQ 分流、5G 信道 `44` + 5G/6G 默认关 TX BF；解包修复 `128/129/132/134` 及 24 项上游 `mt76` 修复；`procd` 协调看门狗清零报错；RTL8261BE `ethtool -S` 统计 | 6 GHz P1 **`3092 Mbps`**（0 重传）、P16 **`3497 Mbps`**（1s 峰值 `3649`），开机 `dmesg` **零报错**；根除 5G/6G 过夜 Sounding 锁死 MCS 2/7 | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
+| **多客户端规避 + 6G 发现**（`35267a92` / `588609d`） | NPU 构建默认 `dl_ofdma=0` 规避双机小包后 5 GHz 持续锁 MCS 2；6 GHz 默认启用固件卸载 `unsol_bcast_probe_resp_interval=20` TU | 彻底消除多客户端并发小包引发的 5 GHz 持续掉速；显著加快 Wi-Fi 6E/7 终端被动扫描发现 6 GHz SSID | [XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md) |
+| **`7c3da86a`**（NPU1 延迟中断 + 5 项底层修复） | `MT_RXQ_NPU1` 启用 `defer_hard_irqs=1` + `gro_flush_timeout=20µs`；WTBL 空口时间回绕保护；修正 `tx_retries` 计入 `tx_failed`；合并三频 `ALL_STA_INFO` MCU 轮询；修复 6G FILS/UBPR 标记 | 本机上行 `NPU1` 中断下降 **`99.94%`**、AP 平均 CPU 下降 **`40.5%`**；`mt7996e` 轮询中断下降 **`30%–40%`** | [提交 `7c3da86a`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/commit/7c3da86a) |
+| **`7868b954`**（NPU RX IRQ 掩码根因修复 + 零开销诊断） | 移植上游 netdev `9999-41` 按 `NPU_IRQ_RX_MASK(q)` 屏蔽返回，防止清零对端队列中断；新增 `ba_state` / `txs_samples` 只读 debugfs 与 `RC/SMPS` 告警 | 同机位 `A1→B1→A2` 实测 6G DL 中位 **`+215 ~ +298 Mbps`**（`3037 Mbps`，90s 零掉速），5G DL **`+257 ~ +362 Mbps`**（`1540 Mbps`）且 `NPU0` 中断 **`-31% ~ -43%`** | [XR1710G-NPU-RX-IRQ-BENCHMARK.md](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md) |
+| **`3c7eba3a`**（**M1 + M6**：`N01b` 同核亲和 + `D01` 统计纠偏） | `packet-steering.sh` 将 `napi/phy0-0` 的 `idx=8/9` 与 `mt76-npu.0/1` 硬中断同核绑定至 `CPU2 / CPU3`；回移 3 项上游统计修复（`9999j/k/l` 修正 A-MPDU 寄存器偏移、64 位 PER 与设备级 A-MSDU） | `B1→A→B2` 实测 6G DL **`IPI1` -90.3%**（8.1 万 → 7.9 千）、UL **`IPI1` -61.6%**、AP 4 核 CPU **`-11% ~ -19%`**、满载 Ping 中位 `-7.2 ms`；还原真实 16 档大聚合（`200+` 达 46%–68%，7-MSDU 99.6%） | [XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md) |
+| **`8bb54d61`**（**M2**：MT7996/NPU 复位与 L1 SER 加固） | 合入 `9999m`–`9999p`：延迟全复位 NPU NAPI 调度至重绑后、强校验 NPU stop 失败 fail-closed、L1 SER 超时平衡升级全复位、L1 SER 全程持 `wiphy_lock` | 稳态零开销，Slot B 零回归验收 DL `2939.2 Mbps`（`200+` 67.6%）；近场满载 `2.6–3.2 Gbps` 下并发 `VO (0xb8)` Ping 50 包 0 丢包、中位 **`5.59 ms` / p95 `10.44 ms`** | [XR1710G-RESET-RECOVERY-HARDENING.md](docs/XR1710G-RESET-RECOVERY-HARDENING.md) |
+| **`ce0bee53`**（**最新生产基线**：8 项上游 MT7996 精准加固） | 回移 `9999q`–`9999x`（温控 `throttle1` 通知、信道 `survey` 负步长保护、WA QoS map 同步、变长 `ADM_STAT`、全复位保留 `vow_atf`、WA `0x7e0` 长度保护、`hw_key_idx` 写后校验、BF Sounding 槽位防泄漏）；修正镜像根目录 `0755` 权限 | `checkpatch` 0 error/0 warn，Slot A 实测 6G DL **`3661.9 Mbps`**（峰值 **`3693.1 Mbps`**、并发 `VO` Ping 中位 **`9.92 ms` / p95 `16.36 ms`**）、UL **`2221.3 Mbps`**（峰值 **`2506.3 Mbps`**），`AER = 0/0`、`dmesg` 零告警，已转正生产 Slot A | [XR1710G-UPSTREAM-MT7996-HARDENING.md](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md) |
+
+> **严格实测淘汰机制**：同样经过隔离构建与实机 A/B/A 验证但未见净收益或引入退化的候选均已明确淘汰，不进入主干（例如 `P01a/P01b`、`N01a`、`W02` VoW DWRR 反转在 6G 下行掉速、`H01a` 引入 `probe` 阻塞与 `tx_free` 告警）。
+
+#### 2. 底层深度优化迭代路线（四阶段 / M1–M10）
+
+```text
+第一阶段：建立可信观测与复位安全底座
+  [✅ 已完成] M1  驱动统计纠偏（A-MPDU 寄存器偏移 / 64 位 PER / 设备级 A-MSDU / survey / 温控）
+  [✅ 已完成] M2  复位与恢复加固（NPU stop/init 时序、L1 SER 超时升级、wiphy_lock、双槽 A/B 自动回滚）
+
+第二阶段：无线收发与调度瓶颈治理
+  [🔄 进行中] M3  A-MPDU / A-MSDU / Block Ack 聚合效率（已验证 200+ 60%+ 与 7-MSDU 99.7%，持续跟踪 NPU 卸载 BA 维护）
+  [⏳ 待深入] M4  速率控制（RA / MCS 10–13）、4096-QAM 过饱和特性与安全恢复 Beamforming 研究
+  [🔄 进行中] M5  mac80211 / VoW / WMM 调度（已验证硬件 AC_VO 满载 5.6–9.9 ms 低时延隔离，淘汰负收益 W02）
+
+第三阶段：硬件转发数据面与闭源固件挖掘
+  [✅ 主项已落地] M6  NPU / PPE / WDMA 数据面（已落地 PCIe0 分流、NPU RX IRQ 掩码、NPU1 延迟中断、NPU NAPI 同核对齐）
+  [⏳ 待深入] M7  QDMA / PCIe0 & PCIe2 链路、DMA 缓存与 Page Pool 精细调优
+  [⏳ 持续跟踪] M8  NPU RV32 与 MT7996 WM/WA/DSP 上游固件版本演进（已核实 20260721 为当前最新公开 WM 固件）
+
+第四阶段：射频极限与长期工程交付
+  [⏳ 待深入] M9  射频校准、温控占空比联动与多机位/多终端综合压测
+  [🔄 持续滚动] M10 双槽生产浸泡验证、主干合并与单槽/双槽同步 Release（当前生产基线：Slot A ce0bee53 / Slot B 8bb54d61）
+```
 
 ---
 
@@ -206,13 +252,32 @@ This project independently maintains **ImmortalWrt Pure-AP Wi-Fi 7 firmware** fo
 
 The project builds on a Linux `6.18.60` baseline (commit `475b6b67ca`), maintaining Pure-AP configuration, hardware offload, wireless driver fixes and stability improvements.
 
-Prebuilt firmware & checksums are published under [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases) (latest includes 5 GHz defaults and surgical upstream `mt76` stability/debugfs backports; previous [`xr1710g-pure-ap-phaseJ-v2-20261126`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-phaseJ-v2-20261126) `.itb`: `20.54 MiB`, `SHA256: 8ffbbfdfd7c16069fe33c9d1fdfcf49f49db5bda5ce12c0098ff7994c459dd6f`).
+Prebuilt firmware & checksums are published under [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases):
+- **Latest Dual-Slot A/B Signed Bundle (Recommended, requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0))**: [`xr1710g-pure-ap-ab-20261220-ce0bee53`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261220-ce0bee53) (`.tar` `SHA256: 37ae2cb4056158432479dcb33627ab06c9fdac06eabfe736eba7364fda165815`).
+- **Latest Single-Slot `sysupgrade` Image (Stock single-slot U-Boot)**: [`xr1710g-pure-ap-20261220-ce0bee53`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261220-ce0bee53) (`.itb` `SHA256: 0d8e65277a217227289ab5ce80b23c77a0678e0bd95cd0ac0542de5dd5140e57`).
 
 - **Kept for maximum L2 AP bridge performance**:
   - Airoha **NPU (`0.1111`)** + **PPE / PPE2 / L2B** hardware offload with **`bridger`** eBPF bridge acceleration (`cls_bpf`, `cls_flower`, `act_vlan`).
   - Tri-band MT7996 Wi-Fi 7 (`2.4G / 5G 160 MHz / 6G 320 MHz EHT`, `wpad-mesh-mbedtls`, `luci-app-mlo`) with full `30 dBm` 6 GHz TX power, runtime **`npu_tx_band_map`** (`0=stock`, `1=6G->PCIe0`, `2=5G+6G->PCIe0` Gen3 x2 `15.752 Gb/s`), and Phase G EHT320 BF/HE/RC fixes.
   - Lightweight UI & hardware utilities (`luci-base` + Bootstrap, `uhttpd` HTTP `:80`, `dropbear` SSH `:22`, minimal `firewall4`, Airoha fan/NPU/recovery LuCI apps) plus `iperf3`, `ethtool-full`, `iw`, `tcpdump`, and `i2c-tools`.
 - **Permanently removed**: `ppp*`, `dnsmasq*`, `odhcpd*`, `kmod-nft-fullcone`, `luci-app-firewall`, `kmod-nf-nathelper`, `luci-theme-argon`, `ruby`, and all VPN/proxy/DDNS/UPnP router bloat.
+
+### Iteration Roadmap & Phase-by-Phase Summary
+
+Every driver or platform change is isolated, trial-booted on the spare A/B slot, hardware-verified via A/B/A testing, and merged only when it proves measurable gains or zero-regression root-cause fixes (rejected candidates without net gain—such as `P01a/b`, `N01a`, `W02`, and `H01a`—are kept out of `master`).
+
+| Stage / Commit | Core Optimizations & Root-Cause Fixes | Hardware-Verified Gains (OnePlus 13 ↔ 10GbE `fnOS`) | Report |
+| :--- | :--- | :--- | :--- |
+| **Phase B v2 → Phase G** | Keep Airoha NPU/PPE + `bridger` eBPF L2 offload; add `npu_tx_band_map=2` (5G+6G → PCIe0 Gen3 x2 `15.75 Gbps`); fix EHT320 BF/HE/RC; isolate 6G eBF MCS 7 stall | 6 GHz DL jumps from `1.1–1.5 Gbps` (87%–94% CPU without `bridger`) to **`2.78–3.05 Gbps`** (`~1%` CPU), UL **`2.25 Gbps`** | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
+| **Phase J v2 / v3** | Bake `npu_tx_band_map=2`, 4-core IRQ split, 5G ch `44` & default 5G/6G TX BF off; unpack `128/129/132/134` + 24 upstream `mt76` fixes; zero-error `procd` WDT; RTL8261BE `ethtool -S` | 6 GHz P1 **`3092 Mbps`** (0 retx), P16 **`3497 Mbps`** (1s peak `3649`), zero boot `dmesg` errors; eliminates overnight MCS 2/7 Sounding stalls | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
+| **MU Mitigation + 6G Discovery** (`35267a92` / `588609d`) | Default `dl_ofdma=0` on NPU Pure-AP builds; enable firmware-offloaded 6 GHz `unsol_bcast_probe_resp_interval=20` TU | Prevents persistent 5 GHz MCS 2 collapse after multi-client small-packet bursts; faster passive 6 GHz SSID discovery | [XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md) |
+| **`7c3da86a`** | `MT_RXQ_NPU1` `defer_hard_irqs=1` + `gro_flush_timeout=20µs`; WTBL wrap guard; `tx_retries`/`tx_failed` fix; coalesce tri-band `ALL_STA_INFO` polls; 6G FILS/UBPR tag fix | AP-local UL `NPU1` IRQs **`-99.94%`**, avg AP CPU **`-40.5%`**; `mt7996e` polling IRQs **`-30% to -40%`** | [`7c3da86a`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/commit/7c3da86a) |
+| **`7868b954`** | Kernel `9999-41` (`NPU_IRQ_RX_MASK(q)` fix preventing cross-queue W1C IRQ clearing) + zero-overhead `ba_state` / `txs_samples` / `RC-SMPS` diagnostics | Same-position `A1→B1→A2`: 6G DL median **`+215 to +298 Mbps`** (`3037 Mbps`, 0 dips/90s), 5G DL **`+257 to +362 Mbps`** (`1540 Mbps`), `NPU0` IRQs **`-31% to -43%`** | [XR1710G-NPU-RX-IRQ-BENCHMARK.md](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md) |
+| **`3c7eba3a`** (**M1 + M6**) | `packet-steering.sh` co-locates `napi/phy0-0` `idx=8/9` with `mt76-npu.0/1` IRQs on `CPU2/CPU3`; upstream `9999j/k/l` fix A-MPDU base `0xa24`, 64-bit PER, device-wide A-MSDU | `B1→A→B2`: 6G DL **`IPI1` -90.3%** (`81k → 7.9k`), UL **`IPI1` -61.6%**, 4-core CPU **`-11% to -19%`**, loaded ping `-7.2 ms`; true 16-bucket aggregation restored (`200+` 46%–68%, 7-MSDU 99.6%) | [XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md) |
+| **`8bb54d61`** (**M2**) | `9999m`–`9999p`: defer NPU NAPI schedule until rebind, fail-closed NPU stop check, L1 SER abort/escalate to full reset, hold `wiphy_lock` across L1 SER | Zero datapath overhead; Slot B DL `2939.2 Mbps` (`200+` 67.6%); concurrent `VO (0xb8)` ping under `2.6–3.2 Gbps` DL: 0% loss, med **`5.59 ms` / p95 `10.44 ms`** | [XR1710G-RESET-RECOVERY-HARDENING.md](docs/XR1710G-RESET-RECOVERY-HARDENING.md) |
+| **`ce0bee53`** (**Current Prod Baseline**) | 8 surgical upstream `openwrt/mt76` fixes (`9999q`–`9999x`: thermal `throttle1`, survey step clamp, WA QoS map sync, dual-size `ADM_STAT`, preserve `vow_atf`, WA `0x7e0` guard, post-install `hw_key_idx`, BF slot release) | `checkpatch` 0 errors/0 warnings; Slot A 6G DL **`3661.9 Mbps`** (peak **`3693.1 Mbps`**, loaded `VO` ping med **`9.92 ms` / p95 `16.36 ms`**), UL **`2221.3 Mbps`** (peak **`2506.3 Mbps`**), `AER=0/0`, zero `dmesg` warnings | [XR1710G-UPSTREAM-MT7996-HARDENING.md](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md) |
+
+**Roadmap Status**: **Phase 1** (`M1` telemetry ✅ · `M2` reset/recovery hardening ✅) → **Phase 2** (`M3` A-MPDU/BA 🔄 · `M4` RA/MCS/BF ⏳ · `M5` VoW/QoS isolation 🔄) → **Phase 3** (`M6` NPU/PPE/WDMA core items ✅ · `M7` PCIe/QDMA/memory ⏳ · `M8` closed firmware tracking ⏳, `20260721` confirmed latest public WM FW) → **Phase 4** (`M9` RF/thermal ⏳ · `M10` dual-slot production soak & rolling releases 🔄).
 
 ### Comparative Benchmark Summary (OnePlus 13 6 GHz `320 MHz` ↔ 10GbE `fnOS`)
 
