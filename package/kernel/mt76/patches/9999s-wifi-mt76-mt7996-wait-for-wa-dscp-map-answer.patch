@@ -1,0 +1,19 @@
+From: Felix Fietkau <nbd@nbd.name>
+Subject: [PATCH] wifi: mt76: mt7996: wait for the answer of the WA DSCP map
+
+Backported from openwrt/mt76 (56a25d2fe0).
+
+---
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+index 6a9673b..07fc552 100644
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -461,7 +461,7 @@ int mt7996_mcu_set_qos_map(struct mt7996_dev *dev, struct mt76_vif_link *mlink)
+ 
+ 	if (mt7996_has_wa(dev))
+ 		return mt76_mcu_send_msg(&dev->mt76, MCU_WA_EXT_CMD(SET_QOS_MAP),
+-					 &req.data, sizeof(req.data), false);
++					 &req.data, sizeof(req.data), true);
+ 
+ 	return mt76_mcu_send_msg(&dev->mt76, MCU_WA_UNI_CMD(SDO), &req,
+ 				 sizeof(req), false);
