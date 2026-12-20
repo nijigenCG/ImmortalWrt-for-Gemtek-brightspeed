@@ -1,0 +1,211 @@
+Subject: [PATCH] wifi: mt76: mt7996: quiesce NPU before resetting its rings
+
+A full restart can fail after handing rings back to the NPU. The next
+attempt currently reclaims those rings without another stop handshake.
+
+Require a successful stop before reclaiming TX tokens and resetting
+DMA when the NPU may be active. Mark a partial rebind as potentially
+active so it is stopped again before a retry. If all attempts fail on
+an NPU device, keep the queues stopped and skip mac80211 reconfiguration.
+
+---
+
+diff --git a/mt7996/npu.c b/mt7996/npu.c
+--- a/mt7996/npu.c
++++ b/mt7996/npu.c
+@@ -592,22 +592,22 @@
+ 	return err;
+ }
+ 
+-int mt7996_npu_hw_stop(struct mt7996_dev *dev)
++int __mt7996_npu_hw_stop(struct mt7996_dev *dev)
+ {
+ 	struct airoha_npu *npu;
+-	int i, err = 0;
++	int i, err;
+ 	u32 info;
+ 
+-	mutex_lock(&dev->mt76.mutex);
++	lockdep_assert_held(&dev->mt76.mutex);
+ 
+ 	npu = rcu_dereference_protected(dev->mt76.mmio.npu, &dev->mt76.mutex);
+ 	if (!npu)
+-		goto unlock;
++		return 0;
+ 
+ 	err = mt76_npu_send_msg(npu, 4, WLAN_FUNC_SET_WAIT_INODE_TXRX_REG_ADDR,
+ 				0, GFP_KERNEL);
+ 	if (err)
+-		goto unlock;
++		return err;
+ 
+ 	for (i = 0; i < 10; i++) {
+ 		err = mt76_npu_get_msg(npu, 3, WLAN_FUNC_GET_WAIT_NPU_INFO,
+@@ -625,7 +625,16 @@
+ 					0, GFP_KERNEL);
+ 	else
+ 		dev_err(dev->mt76.dev, "npu stop failed\n");
+-unlock:
++
++	return err;
++}
++
++int mt7996_npu_hw_stop(struct mt7996_dev *dev)
++{
++	int err;
++
++	mutex_lock(&dev->mt76.mutex);
++	err = __mt7996_npu_hw_stop(dev);
+ 	mutex_unlock(&dev->mt76.mutex);
+ 
+ 	return err;
+diff --git a/mt7996/mt7996.h b/mt7996/mt7996.h
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -1075,6 +1075,7 @@
+ #ifdef CONFIG_MT7996_NPU
+ int __mt7996_npu_hw_init(struct mt7996_dev *dev);
+ int mt7996_npu_hw_init(struct mt7996_dev *dev);
++int __mt7996_npu_hw_stop(struct mt7996_dev *dev);
+ int mt7996_npu_hw_stop(struct mt7996_dev *dev);
+ int mt7996_npu_rx_queues_init(struct mt7996_dev *dev);
+ #else
+@@ -1088,6 +1089,11 @@
+ 	return 0;
+ }
+ 
++static inline int __mt7996_npu_hw_stop(struct mt7996_dev *dev)
++{
++	return 0;
++}
++
+ static inline int mt7996_npu_hw_stop(struct mt7996_dev *dev)
+ {
+ 	return 0;
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -2411,7 +2411,7 @@
+ }
+ 
+ static int
+-mt7996_mac_restart(struct mt7996_dev *dev)
++mt7996_mac_restart(struct mt7996_dev *dev, bool *npu_needs_stop)
+ {
+ 	struct mt76_dev *mdev = &dev->mt76;
+ 	struct mt7996_phy *phy;
+@@ -2437,8 +2437,22 @@
+ 	mt7996_for_each_phy(dev, phy)
+ 		mt76_txq_schedule_all(phy->mt76);
+ 
++	mt76_worker_disable(&dev->mt76.tx_worker);
++
++	/* Confirm the NPU stopped before releasing tokens or RX buffers. */
++	if (*npu_needs_stop) {
++		ret = __mt7996_npu_hw_stop(dev);
++		if (ret) {
++			dev_err_ratelimited(mdev->dev,
++					    "NPU stop before full reset failed: %d\n",
++					    ret);
++			mt76_worker_enable(&dev->mt76.tx_worker);
++			return ret;
++		}
++		*npu_needs_stop = false;
++	}
++
+ 	/* disable all tx/rx napi */
+-	mt76_worker_disable(&dev->mt76.tx_worker);
+ 	mt76_for_each_q_rx(mdev, i) {
+ 		if (mtk_wed_device_active(&dev->mt76.mmio.wed) &&
+ 		    mt76_queue_is_wed_rro(&mdev->q_rx[i]))
+@@ -2532,6 +2546,8 @@
+ 	 * TX runs through the NPU rings too, so treat a failure like any other
+ 	 * init step and let mt7996_mac_full_reset() retry the restart.
+ 	 */
++	/* An unsuccessful rebind may already have handed rings to the NPU. */
++	*npu_needs_stop = mt76_npu_device_active(mdev);
+ 	ret = __mt7996_npu_hw_init(dev);
+ 	if (ret) {
+ 		dev_err(mdev->dev, "NPU re-init after full reset failed: %d\n", ret);
+@@ -2636,21 +2652,18 @@
+ 	rcu_read_unlock();
+ }
+ 
+-static void
++static bool
+ mt7996_mac_full_reset(struct mt7996_dev *dev)
+ {
++	bool npu_active = mt76_npu_device_active(&dev->mt76);
++	bool npu_needs_stop = npu_active;
+ 	struct ieee80211_hw *hw = mt76_hw(dev);
+ 	struct mt7996_twt_flow *flow, *tmp;
+ 	struct mt7996_phy *phy;
+ 	LIST_HEAD(list);
+-	int i;
++	int i, ret;
+ 
+ 	dev->recovery.hw_full_reset = true;
+-
+-	/* Quiesce the NPU before the chip is reset, as the L1 recovery path
+-	 * does. mt7996_mac_restart() hands it the new rings afterwards.
+-	 */
+-	mt7996_npu_hw_stop(dev);
+ 
+ 	set_bit(MT76_RESTART, &dev->mphy.state);
+ 	set_bit(MT76_MCU_RESET, &dev->mphy.state);
+@@ -2665,12 +2678,23 @@
+ 
+ 	mutex_lock(&dev->mt76.mutex);
+ 	for (i = 0; i < 10; i++) {
+-		if (!mt7996_mac_restart(dev))
++		ret = mt7996_mac_restart(dev, &npu_needs_stop);
++		if (!ret)
+ 			break;
+ 	}
+ 
+-	if (i == 10)
+-		dev_err(dev->mt76.dev, "chip full reset failed\n");
++	if (i == 10) {
++		dev_err(dev->mt76.dev, "chip full reset failed: %d\n", ret);
++		if (npu_active) {
++			/* Keep recovery blocked until the device is shut down. */
++			set_bit(MT76_MCU_RESET, &dev->mphy.state);
++			mt7996_for_each_phy(dev, phy)
++				set_bit(MT76_RESET, &phy->mt76->state);
++			wake_up(&dev->mt76.mcu.wait);
++			mutex_unlock(&dev->mt76.mutex);
++			return false;
++		}
++	}
+ 
+ 	mt7996_for_each_phy(dev, phy) {
+ 		phy->omac_mask = 0;
+@@ -2720,6 +2744,8 @@
+ 	ieee80211_wake_queues(mt76_hw(dev));
+ 
+ 	ieee80211_restart_hw(mt76_hw(dev));
++
++	return true;
+ }
+ 
+ void mt7996_mac_reset_work(struct work_struct *work)
+@@ -2733,6 +2759,9 @@
+ 	dev = container_of(work, struct mt7996_dev, reset_work);
+ 	hw = mt76_hw(dev);
+ 
++	if (dev->recovery.hw_full_reset)
++		return;
++
+ 	/* chip full reset */
+ 	if (dev->recovery.restart) {
+ 		/* disable WA/WM WDT */
+@@ -2744,7 +2773,8 @@
+ 		else
+ 			dev->recovery.wm_reset_count++;
+ 
+-		mt7996_mac_full_reset(dev);
++		if (!mt7996_mac_full_reset(dev))
++			return;
+ 
+ 		/* enable mcu irq */
+ 		mt7996_irq_enable(dev, MT_INT_MCU_CMD);

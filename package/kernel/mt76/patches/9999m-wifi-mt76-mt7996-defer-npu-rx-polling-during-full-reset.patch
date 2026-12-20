@@ -1,0 +1,43 @@
+Subject: [PATCH] wifi: mt76: mt7996: defer NPU RX polling during full reset
+
+The full reset schedules all host RX NAPI instances before reloading
+the Wi-Fi firmware and rebinding the NPU rings. Completing a forced NPU
+poll at that point can re-enable the NPU RX interrupt before the rings
+have been handed back to the NPU.
+
+Keep NAPI enable and disable balanced across retries, but defer the
+explicit NPU RX polls until NPU initialization succeeds. Preserve early
+polling for the MCU receive queues.
+
+---
+
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -2476,6 +2476,9 @@
+ 
+ 		if (mdev->q_rx[i].ndesc) {
+ 			napi_enable(&dev->mt76.napi[i]);
++			if (mt76_queue_is_npu_rx(&mdev->q_rx[i]))
++				continue;
++
+ 			local_bh_disable();
+ 			napi_schedule(&dev->mt76.napi[i]);
+ 			local_bh_enable();
+@@ -2536,6 +2539,16 @@
+ 	if (ret) {
+ 		dev_err(mdev->dev, "NPU re-init after full reset failed: %d\n", ret);
+ 		goto out;
++	}
++
++	if (mt76_npu_device_active(mdev)) {
++		/* Poll the new rings after the NPU has been reinitialized. */
++		local_bh_disable();
++		for (i = MT_RXQ_NPU0; i <= MT_RXQ_NPU1; i++) {
++			if (mdev->q_rx[i].ndesc)
++				napi_schedule(&mdev->napi[i]);
++		}
++		local_bh_enable();
+ 	}
+ 
+ 	/* set the necessary init items */

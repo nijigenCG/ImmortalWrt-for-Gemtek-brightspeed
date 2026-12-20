@@ -1,0 +1,315 @@
+Subject: [PATCH] wifi: mt76: mt7996: escalate stalled L1 recovery
+
+Adapt the upstream L1 timeout handling to the downstream full reset
+path. Abort at the first unanswered SER step or
+when a watchdog requests a restart. Let watchdog dump work precede
+the firmware reload.
+
+Require NPU stop before L1 DMA cleanup. If the handshake or NPU
+reinitialization fails, balance NAPI and worker state without polling
+the rings or reopening mac80211 queues, then hand recovery to the
+R02 full reset path.
+
+Link: https://github.com/openwrt/mt76/commit/0508c864c286d8c5e877b7e63fd8f61eae20d0bd
+---
+
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -2293,11 +2293,12 @@
+ 	bool ret;
+ 
+ 	ret = wait_event_timeout(dev->reset_wait,
+-				 (READ_ONCE(dev->recovery.state) & state),
++				 (READ_ONCE(dev->recovery.state) & state) ||
++				 READ_ONCE(dev->recovery.restart),
+ 				 MT7996_RESET_TIMEOUT);
+ 
+ 	WARN(!ret, "Timeout waiting for MCU reset state %x\n", state);
+-	return ret;
++	return ret && !READ_ONCE(dev->recovery.restart);
+ }
+ 
+ static void
+@@ -2748,6 +2749,45 @@
+ 	return true;
+ }
+ 
++static void mt7996_mac_reset_napi_enable(struct mt7996_dev *dev, bool poll)
++{
++	int i;
++
++	mt76_for_each_q_rx(&dev->mt76, i) {
++		if (mtk_wed_device_active(&dev->mt76.mmio.wed) &&
++		    mt76_queue_is_wed_rro(&dev->mt76.q_rx[i]))
++			continue;
++
++		if (mt76_npu_device_active(&dev->mt76) &&
++		    mt76_queue_is_wed_rro(&dev->mt76.q_rx[i]))
++			continue;
++
++		if (mt76_queue_is_npu_txfree(&dev->mt76.q_rx[i]))
++			continue;
++
++		napi_enable(&dev->mt76.napi[i]);
++		if (!poll)
++			continue;
++
++		local_bh_disable();
++		napi_schedule(&dev->mt76.napi[i]);
++		local_bh_enable();
++	}
++
++	if (poll)
++		tasklet_schedule(&dev->mt76.irq_tasklet);
++
++	mt76_worker_enable(&dev->mt76.tx_worker);
++
++	napi_enable(&dev->mt76.tx_napi);
++	if (!poll)
++		return;
++
++	local_bh_disable();
++	napi_schedule(&dev->mt76.tx_napi);
++	local_bh_enable();
++}
++
+ void mt7996_mac_reset_work(struct work_struct *work)
+ {
+ 	unsigned long bcn_restored = 0;
+@@ -2763,7 +2803,7 @@
+ 		return;
+ 
+ 	/* chip full reset */
+-	if (dev->recovery.restart) {
++	if (READ_ONCE(dev->recovery.restart)) {
+ 		/* disable WA/WM WDT */
+ 		mt76_clear(dev, MT_WFDMA0_MCU_HOST_INT_ENA,
+ 			   MT_MCU_CMD_WDT_MASK);
+@@ -2784,7 +2824,7 @@
+ 		mt76_set(dev, MT_WFDMA0_MCU_HOST_INT_ENA, MT_MCU_CMD_WDT_MASK);
+ 
+ 		dev->recovery.state = MT_MCU_CMD_NORMAL_STATE;
+-		dev->recovery.restart = false;
++		WRITE_ONCE(dev->recovery.restart, false);
+ 		return;
+ 	}
+ 
+@@ -2800,7 +2840,6 @@
+ 	if (mtk_wed_device_active(&dev->mt76.mmio.wed))
+ 		mtk_wed_device_stop(&dev->mt76.mmio.wed);
+ 
+-	mt7996_npu_hw_stop(dev);
+ 	ieee80211_stop_queues(mt76_hw(dev));
+ 
+ 	set_bit(MT76_RESET, &dev->mphy.state);
+@@ -2818,6 +2857,13 @@
+ 	mutex_lock(&dev->mt76.mutex);
+ 
+ 	mt76_worker_disable(&dev->mt76.tx_worker);
++	ret = __mt7996_npu_hw_stop(dev);
++	if (ret) {
++		dev_err(dev->mt76.dev, "NPU stop failed before L1 SER: %d\n", ret);
++		mt76_worker_enable(&dev->mt76.tx_worker);
++		goto restart;
++	}
++
+ 	mt76_for_each_q_rx(&dev->mt76, i) {
+ 		if (mtk_wed_device_active(&dev->mt76.mmio.wed) &&
+ 		    mt76_queue_is_wed_rro(&dev->mt76.q_rx[i]))
+@@ -2835,19 +2881,21 @@
+ 	napi_disable(&dev->mt76.tx_napi);
+ 
+ 	mt76_wr(dev, MT_MCU_INT_EVENT, MT_MCU_INT_EVENT_DMA_STOPPED);
+-
+-	if (mt7996_wait_reset_state(dev, MT_MCU_CMD_RESET_DONE)) {
+-		mt7996_dma_reset(dev, false);
+-
+-		mt7996_tx_token_put(dev);
+-		idr_init(&dev->mt76.token);
+-
+-		mt76_wr(dev, MT_MCU_INT_EVENT, MT_MCU_INT_EVENT_DMA_INIT);
+-		mt7996_wait_reset_state(dev, MT_MCU_CMD_RECOVERY_DONE);
+-	}
++	if (!mt7996_wait_reset_state(dev, MT_MCU_CMD_RESET_DONE))
++		goto abort;
++
++	mt7996_dma_reset(dev, false);
++	mt7996_tx_token_put(dev);
++	idr_init(&dev->mt76.token);
++
++	mt76_wr(dev, MT_MCU_INT_EVENT, MT_MCU_INT_EVENT_DMA_INIT);
++	if (!mt7996_wait_reset_state(dev, MT_MCU_CMD_RECOVERY_DONE))
++		goto abort;
+ 
+ 	mt76_wr(dev, MT_MCU_INT_EVENT, MT_MCU_INT_EVENT_RESET_DONE);
+-	mt7996_wait_reset_state(dev, MT_MCU_CMD_NORMAL_STATE);
++	if (!mt7996_wait_reset_state(dev, MT_MCU_CMD_NORMAL_STATE))
++		goto abort;
++
+ 	mt7996_mac_reset_sta_ps(dev);
+ 
+ 	/* enable DMA Rx/Tx and interrupt */
+@@ -2876,45 +2924,27 @@
+ 	for (i = 0; i < 5; i++) {
+ 		if (i)
+ 			msleep(200);
++		if (READ_ONCE(dev->recovery.restart))
++			goto abort;
+ 
+ 		ret = __mt7996_npu_hw_init(dev);
+ 		if (!ret)
+ 			break;
+ 	}
+-	if (ret)
++	if (ret) {
+ 		dev_err(dev->mt76.dev,
+ 			"NPU re-init failed after L1 SER: %d\n", ret);
++		goto abort;
++	}
++
++	if (READ_ONCE(dev->recovery.restart))
++		goto abort;
+ 
+ 	clear_bit(MT76_MCU_RESET, &dev->mphy.state);
+ 	mt7996_for_each_phy(dev, phy)
+ 		clear_bit(MT76_RESET, &phy->mt76->state);
+ 
+-	mt76_for_each_q_rx(&dev->mt76, i) {
+-		if (mtk_wed_device_active(&dev->mt76.mmio.wed) &&
+-		    mt76_queue_is_wed_rro(&dev->mt76.q_rx[i]))
+-			continue;
+-
+-		if (mt76_npu_device_active(&dev->mt76) &&
+-		    mt76_queue_is_wed_rro(&dev->mt76.q_rx[i]))
+-			continue;
+-
+-		if (mt76_queue_is_npu_txfree(&dev->mt76.q_rx[i]))
+-			continue;
+-
+-		napi_enable(&dev->mt76.napi[i]);
+-		local_bh_disable();
+-		napi_schedule(&dev->mt76.napi[i]);
+-		local_bh_enable();
+-	}
+-
+-	tasklet_schedule(&dev->mt76.irq_tasklet);
+-
+-	mt76_worker_enable(&dev->mt76.tx_worker);
+-
+-	napi_enable(&dev->mt76.tx_napi);
+-	local_bh_disable();
+-	napi_schedule(&dev->mt76.tx_napi);
+-	local_bh_enable();
++	mt7996_mac_reset_napi_enable(dev, true);
+ 
+ 	mt7996_for_each_phy(dev, phy)
+ 		if (mt7996_mac_reset_channel_restore(phy))
+@@ -2930,6 +2960,22 @@
+ 					     MT7996_WATCHDOG_TIME);
+ 	dev_info(dev->mt76.dev,"\n%s L1 SER recovery completed.",
+ 		 wiphy_name(dev->mt76.hw->wiphy));
++	return;
++
++abort:
++	mt7996_irq_disable(dev, MT_INT_RX_DONE_ALL | MT_INT_TX_DONE_MCU);
++	mt76_npu_disable_irqs(&dev->mt76);
++	/* Balance NAPI for the full reset without polling the stalled rings. */
++	mt7996_mac_reset_napi_enable(dev, false);
++restart:
++	mutex_unlock(&dev->mt76.mutex);
++
++	/* An existing watchdog request is queued by the dump work. */
++	if (READ_ONCE(dev->recovery.restart))
++		return;
++
++	WRITE_ONCE(dev->recovery.restart, true);
++	queue_work(dev->mt76.wq, &dev->reset_work);
+ }
+ 
+ /* firmware coredump */
+@@ -3011,13 +3057,16 @@
+ 
+ 	/* wm/wa exception: do full recovery */
+ 	if (READ_ONCE(dev->recovery.state) & MT_MCU_CMD_WDT_MASK) {
+-		dev->recovery.restart = true;
++		WRITE_ONCE(dev->recovery.restart, true);
+ 		dev_info(dev->mt76.dev,
+ 			 "%s indicated firmware crash, attempting recovery\n",
+ 			 wiphy_name(dev->mt76.hw->wiphy));
+ 
+ 		mt7996_irq_disable(dev, MT_INT_MCU_CMD);
++		/* Let the ordered workqueue dump the firmware before reloading it. */
++		cancel_work(&dev->reset_work);
+ 		queue_work(dev->mt76.wq, &dev->dump_work);
++		wake_up(&dev->reset_wait);
+ 		return;
+ 	}
+ 
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -247,7 +247,7 @@
+ 		/* A failed probe must not restart an unregistered mac80211 device. */
+ 		if (dev->recovery.hw_init_done &&
+ 		    !test_and_set_bit(MT76_MCU_RESET, &dev->mphy.state)) {
+-			dev->recovery.restart = true;
++			WRITE_ONCE(dev->recovery.restart, true);
+ 			wake_up(&dev->mt76.mcu.wait);
+ 			queue_work(dev->mt76.wq, &dev->reset_work);
+ 			wake_up(&dev->reset_wait);
+diff --git a/mt7996/mt7996.h b/mt7996/mt7996.h
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -515,7 +515,7 @@
+ 		u32 wm_reset_count;
+ 		bool hw_full_reset:1;
+ 		bool hw_init_done:1;
+-		bool restart:1;
++		bool restart;
+ 	} recovery;
+ 
+ 	/* protects coredump data */
+@@ -1076,7 +1076,6 @@
+ int __mt7996_npu_hw_init(struct mt7996_dev *dev);
+ int mt7996_npu_hw_init(struct mt7996_dev *dev);
+ int __mt7996_npu_hw_stop(struct mt7996_dev *dev);
+-int mt7996_npu_hw_stop(struct mt7996_dev *dev);
+ int mt7996_npu_rx_queues_init(struct mt7996_dev *dev);
+ #else
+ static inline int __mt7996_npu_hw_init(struct mt7996_dev *dev)
+@@ -1094,15 +1093,10 @@
+ 	return 0;
+ }
+ 
+-static inline int mt7996_npu_hw_stop(struct mt7996_dev *dev)
++static inline int mt7996_npu_rx_queues_init(struct mt7996_dev *dev)
+ {
+ 	return 0;
+ }
+-
+-static inline int mt7996_npu_rx_queues_init(struct mt7996_dev *dev)
+-{
+-	return 0;
+-}
+ #endif /* CONFIG_MT7996_NPU */
+ 
+ #endif
+diff --git a/mt7996/npu.c b/mt7996/npu.c
+--- a/mt7996/npu.c
++++ b/mt7996/npu.c
+@@ -628,14 +628,3 @@
+ 
+ 	return err;
+ }
+-
+-int mt7996_npu_hw_stop(struct mt7996_dev *dev)
+-{
+-	int err;
+-
+-	mutex_lock(&dev->mt76.mutex);
+-	err = __mt7996_npu_hw_stop(dev);
+-	mutex_unlock(&dev->mt76.mutex);
+-
+-	return err;
+-}
