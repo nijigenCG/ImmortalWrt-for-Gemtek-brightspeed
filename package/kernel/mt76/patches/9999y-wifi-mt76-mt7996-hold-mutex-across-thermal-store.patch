@@ -1,0 +1,21 @@
+From: Felix Fietkau <nbd@nbd.name>
+Subject: [PATCH] wifi: mt76: mt7996: hold the mutex across the thermal protection store
+
+Backported from openwrt/mt76 (6e50dcb862).
+
+---
+diff --git a/mt7996/init.c b/mt7996/init.c
+index a5921fa..039f9d5 100755
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -158,9 +158,8 @@ static ssize_t mt7996_thermal_temp_store(struct device *dev,
+ 	}
+ 
+ 	phy->throttle_temp[i - 1] = val;
+-	mutex_unlock(&phy->dev->mt76.mutex);
+-
+ 	ret = mt7996_mcu_set_thermal_protect(phy, true);
++	mutex_unlock(&phy->dev->mt76.mutex);
+ 	if (ret)
+ 		return ret;
+ 

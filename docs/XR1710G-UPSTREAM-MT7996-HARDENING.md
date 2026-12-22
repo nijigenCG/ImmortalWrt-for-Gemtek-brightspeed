@@ -22,3 +22,25 @@ This batch backports eight surgical, zero-hot-path upstream `openwrt/mt76` fixes
   - `DL -P 4` + concurrent `VO (TOS 0xb8)` Ping: **`3631.7 Mbps`** (peak `3693.1 Mbps`, `200+` `59.0%`, `VO` Ping `n=35`, `0%` loss, med **`9.92 ms`**, p95 **`16.36 ms`**).
   - `DL -P 8`: **`3661.9 Mbps`** (peak `3689.4 Mbps`, `PER 1.85%`, `BA miss = 2`, `200+` `60.35%`, PLE 7-MSDU `99.73%`).
   - `UL -P 8`: **`2221.3 Mbps`** (peak `2506.3 Mbps`, `PER 1.65%`, AP 4-core CPU `7.9%`).
+
+---
+
+## Batch 2 (`9999y`–`9999zb`, `PKG_RELEASE=13`): Thermal Mutex, Probe/NPU-DMA Teardown & First-Fragment RX Safety
+
+This second surgical upstream `openwrt/mt76` batch backports four low-risk safety and error-path fixes onto `mt76` (`PKG_RELEASE 12 -> 13`), touching zero steady-state data hot paths (`mt76.ko` untouched; `mt76-connac-lib.ko` 99/99 exported symbol CRC match; `mt7996e.ko` zero compiler warnings):
+
+| Patch | Upstream Commit | Summary |
+|---|---|---|
+| `9999y` | `6e50dcb862` | Hold `dev->mt76.mutex` across `mt7996_mcu_set_thermal_protect()` in `mt7996_thermal_temp_store()` so concurrent `hwmon` writes or `mt7996_run()` cannot interleave disable/enable commands. |
+| `9999z` | `53797392c9` | Stop hardware (disable NAPIs, exit MCU, reclaim TX tokens/DMA, free RRO page maps/buffers) when `mt7996_init_hardware()` or `mt7996_register_device()` fails, adapted to local patch `132` (`dev->recovery.hw_init_done = false`). |
+| `9999za` | `c876420450` | Initialize TX NAPI before `mt7996_npu_rx_queues_init()`, and disable RX NAPIs + clean up DMA on NPU RX queue init failure (`mt7996_dma_rx_napi_disable()`). |
+| `9999zb` | `025dd5b2d9` | Guard `mt76_connac2_reverse_frag0_hdr_trans()` with `skb_headlen(skb) < hdr_offset + sizeof(*eth_hdr)` before `skb_pull()`/`skb_push()` to prevent panic on truncated fragmented RX frames (`marked for stable`). |
+
+### Live Slot B (`--mode trial`) Hardware Verification & `9999b` A/B/A Clearance (2026-12-22)
+
+- **Invariants (`9999y`–`9999zb`)**: `checkpatch.pl` 0 errors / 0 warnings on all 4 patches; 4-gate AB1 verification (`root='/' 0755 0/0`, SquashFS XZ `0 BCJ`, 4K-aligned FIT CRC32+SHA256+DTB, Ed25519 readback); live Slot B `health.mask = 287`, `lan2 10000Mb/s`, `AER = 0/0`, `dmesg` 0 warnings, `irq42 = CPU2` / `irq43 = CPU3`, `txpower = 28/30/30 dBm`, `implicit_txbf = 0`, `bf_backoff_ctrl = 1`, all 3 bands associated (`27 / 2 / 1` STAs).
+- **Thermal mutex write-back (`9999y`)**: `temp1_max` (`120000`) and `temp1_crit` (`110000`) write-back verified on all three radios (`mt7996_phy0.0`, `mt7996_phy0.1`, `mt7996_phy0.2`) with zero deadlock and `throttle1 = 0`.
+- **6 GHz 320 MHz zero-regression (`-P 8 -O 2`, OnePlus 13 ↔ 10 GbE `fnOS`)**:
+  - `DL -P 8 (20s)`: **`3287.0 Mbps`** (`1s 2899..3474 Mbps`, `retx = 524`, matching fresh-boot Slot A `ce0bee53` `3329.7 Mbps` within `-1.28%`); concurrent `TOS 0xb8` Ping `45/45` (`0%` loss, `p50 10.6 / p95 23.4 / max 30.6 ms`, `0 >50 ms`).
+  - `UL -P 8 (15s)`: **`2192.79 Mbps`** (`1s 1837..2832 Mbps`, `retx = 126`); concurrent `TOS 0xb8` Ping `45/45` (`0%` loss, `p50 9.49 / p95 17.6 / max 18.6 ms`, `0 >50 ms`).
+- **Companion `9999b` A/B/A & NPU RX DMA trace (`Q01/Q02` follow-up)**: Live `devmem` register sniping (`0x1ec0d030/038/198/19c`) plus zero-reboot Slot B A/B/A toggling (`A1 ON → B1 OFF → A2 ON → B2 both OFF`) proved `MT_RXQ_NPU1` (`q=20`) drains cleanly 150–374 times/s throughout the 200 ms non-PPE `ICMP 0x00` stall and carries `ICMP 0x00`, `ICMP 0xb8`, `UDP`, and unbound `TCP` with identical DMA metadata (`q=20`, `srcp=23 PPE`, `crsn=14 HIT_UNBIND`). Turning `9999b` off degraded latency (`p95 221 / max 352 ms`) and increased `NPU1` IRQs by `+28%`; `9999b` is cleared and retained.
