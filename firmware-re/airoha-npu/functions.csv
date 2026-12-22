@@ -1,0 +1,410 @@
+address,size_bytes,name,direct_callers,sample_strings
+0x84000000,116,_start_vectors,0,
+0x84000074,54,core0_boot_stub,0,
+0x840000aa,10,core1_boot_stub,0,
+0x840000b4,10,core2_boot_stub,0,
+0x840000be,10,core3_boot_stub,0,
+0x840000c8,10,core4_boot_stub,0,
+0x840000d2,10,core5_boot_stub,0,
+0x840000dc,10,core6_boot_stub,0,
+0x840000e6,28,core7_boot_stub,0,
+0x84000102,2,core0_idle_loop,0,
+0x84000104,96,sub_84000104,1,
+0x84000164,44,core0_main,1,core0_main
+0x84000190,16,core1_main,1,
+0x840001a0,32,core2_main,1,
+0x840001c0,2012,sub_840001c0,6,
+0x8400099c,32,sub_8400099c,0,
+0x840009bc,198,core3_main,1,"unknown chipid, module load fail!\n"
+0x84000a82,36,core4_main,1,core4_main
+0x84000aa6,36,core5_main,1,core5_main
+0x84000aca,36,core6_main,1,core6_main
+0x84000aee,118,core7_main,1,core7_main | %s for npu tunnel offload\n
+0x84000b64,480,sub_84000b64,2,
+0x84000d44,508,sub_84000d44,2,
+0x84000f40,52,sub_84000f40,1,
+0x84000f74,84,sub_84000f74,1,
+0x84000fc8,66,sub_84000fc8,1,tr471_buff_addr is %lu
+0x8400100a,86,sub_8400100a,1,
+0x84001060,472,"FUNC_TYPE_SET_BUFF_ADDR
+",0,FUNC_TYPE_SET_BUFF_ADDR\n | FUNC_TYPE_START_TEST\n
+0x84001238,92,sub_84001238,1,
+0x84001294,32,sub_84001294,1,
+0x840012b4,56,sub_840012b4,2,
+0x840012ec,116,sub_840012ec,1,
+0x84001360,50,sub_84001360,2,
+0x84001392,100,core7_tunnel_offload_loop,1,tr471_main_init | %s init %d done\n
+0x840013f6,54,sub_840013f6,1,
+0x8400142c,58,sub_8400142c,79,
+0x84001466,12,sub_84001466,9,
+0x84001472,182,npu_bridge_buf_init,1,"npuBridgeBase=%x\n | npu_bridge_buf_init | %s: NPU_BRIDGE_BASE_PACKET_BUFFER(0x%x)=0x%x, NP"
+0x84001528,90,sub_84001528,1,
+0x84001582,106,sub_84001582,7,
+0x840015ec,32,sub_840015ec,0,"npu bridge egress fail, channel-%d, epkt_info_w0"
+0x8400160c,188,sub_8400160c,0,
+0x840016c8,198,sub_840016c8,1,
+0x8400178e,76,sub_8400178e,28,
+0x840017da,36,sub_840017da,5,
+0x840017fe,430,sub_840017fe,1,NPU_BRIDGE_DBG_FSM_ST            (0x%08x) = 0x%0 | NPU_BRIDGE_DBG_PKTBUF_FREE_SIZE  (0x%08x) = 0x%0 | NPU_BRIDGE_DBG_TXMBI_INCNT       (0x%08x) = 0x%0
+0x840019ac,124,sub_840019ac,2,
+0x84001a28,98,sub_84001a28,1,
+0x84001a8a,40,npu_tunnel_offload_common_op,0,"npu_tunnel_offload_common_op | invalid, hop_flags %d udf %d in %s,%d\n"
+0x84001ab2,540,sub_84001ab2,0,
+0x84001cce,322,sub_84001cce,0,
+0x84001e10,104,sub_84001e10,0,
+0x84001e78,222,sub_84001e78,0,
+0x84001f56,538,sub_84001f56,0,
+0x84002170,544,sub_84002170,0,
+0x84002390,2194,npu_tunnel_offload_fragment_op,0,"npu_tunnel_offload_fragment_op | error ether type in %s,%d\n"
+0x84002c22,36,npu_tunnel_offload_reassemble_op,0,"error ether type in %s,%d\n | npu_tunnel_offload_reassemble_op"
+0x84002c46,136,sub_84002c46,1,
+0x84002cce,104,sub_84002cce,7,
+0x84002d36,316,sub_84002d36,0,
+0x84002e72,190,sub_84002e72,0,
+0x84002f30,218,sub_84002f30,0,
+0x8400300a,168,default_isr,0,default_isr | (%s) implement code to clear intrSrc:%d then exe
+0x840030b2,84,call_isr_bySrc,1,call_isr_bySrc | %s just return due to intSrc:%d > %d\n
+0x84003106,98,PLIC_register_ISR_bySrc,1,"%s just return due to intSrc:%d > %d\n | PLIC_register_ISR_bySrc | Error: src:%d already registered ISR, just exit\"
+0x84003168,62,sub_84003168,0,
+0x840031a6,174,PLIC_get_priority_bySrc,0,%s just return due to intSrc:%d > %d\n
+0x84003254,22,sub_84003254,5,
+0x8400326a,84,PLIC_DISABLE_intSrc_toOneCore,3,%s just return due to intSrc:%d > %d\n | PLIC_DISABLE_intSrc_toOneCore
+0x840032be,36,sub_840032be,0,
+0x840032e2,248,sub_840032e2,1,
+0x840033da,38,sub_840033da,0,%s just return due to intSrc:%d > %d\n | isIntSrcPending
+0x84003400,166,sub_84003400,3,0x%08x   | 0x%08x\n | [0x%08x:]\t
+0x840034a6,96,sub_840034a6,0,enable registers\n | mask registers\n | pedning registers\n
+0x84003506,234,get_tmrIntrBit_byIntSrc,1,get_tmrIntrBit_byIntSrc | Error: %s can't find intrBit for intSrc:%d\n | clock init : %d %d \n
+0x840035f0,22,sub_840035f0,5,
+0x84003606,10,sub_84003606,1,
+0x84003610,258,sub_84003610,0,############timer_isr  Store Value %x %d########
+0x84003712,182,sub_84003712,6,"delay1ms | %s timer_no:%d is disabled, so just return!\n"
+0x840037c8,232,timer_init,2,timer_init | %s: Timer clk is running at %d Mhz\n
+0x840038b0,102,sub_840038b0,0,
+0x84003916,198,sub_84003916,0,
+0x840039dc,588,cpu_timer_init,0,"cpu_timer_init | %s cpu_tmr:%d is wrong, should be 0 or 1\n | wifi_mail_set_wait_operation fail !\n"
+0x84003c28,174,npuMbox_notify_host,1,"npuMbox_notify_host | Error: %s timeout for core_id:%d, func_id:%d\n"
+0x84003cd6,554,mBox_isr,0,Error: core_id:%d != mbox_idx:%d\n | mBox_isr | Error(%s): cleaning mbox intr isn't done (mbox_s
+0x84003f00,184,sub_84003f00,1,
+0x84003fb8,146,sub_84003fb8,0,%-15s<0x%x>\n | Show CSR END\n\n
+0x8400404a,76,sub_8400404a,0,
+0x84004096,78,sub_84004096,0,
+0x840040e4,76,sub_840040e4,6,
+0x84004130,218,sub_84004130,5,Error(%s) ms:%d is too large\n
+0x8400420a,8,sub_8400420a,10,
+0x84004212,6,sub_84004212,20,
+0x84004218,24,sub_84004218,2,
+0x84004230,280,sub_84004230,1,"UnKnow Interrupts (mcause:0x%x, RA:0x%x, SP:0x%x | sp before\n | %08x:%08x "
+0x84004348,482,sub_84004348,1,"core freq at %d MHz\n | Error: OVER GLB_VAR_SRAM_SIZE. _data:0x%x, __bss"
+0x8400452a,680,sub_8400452a,6,Error: exceed max_char_num:%d ... reset char_idx | Wrong Cmd: %s\n | Correct Cmd: 'rd regAddr' or 'wt regAddr val'\n
+0x840047d2,280,npu_uart_init,1,npu_uart_init | %s done via base:0x%x\n\n\n
+0x840048ea,10,sub_840048ea,3,
+0x840048f4,252,npu_printf,244,
+0x840049f0,422,np_skb_tx_force_reset,1,np_skb_tx_force_reset | run %s()\n
+0x84004b96,128,npu_tx_token_free,4,
+0x84004c16,202,sub_84004c16,3,
+0x84004ce0,46,npu_rx_bufid_free,0,
+0x84004d0e,114,sub_84004d0e,12,
+0x84004d80,156,sub_84004d80,6,
+0x84004e1c,90,sub_84004e1c,0,
+0x84004e76,280,sub_84004e76,1,
+0x84004f8e,106,npu_dump_sram_pool,1,"base:%x,total size:%x,current max use size:%x\n | Idx=%d,AddrType=%d,baseaddr=%x\n"
+0x84004ff8,520,sub_84004ff8,1,"already exist!!AddrType=%d,npu_init_sram_addr=%x | alloc fail!!current para:AddrType=%d,idx=%x,tmp_ | sram is over the max!!current para:AddrType=%d,i"
+0x84005200,150,sub_84005200,31,
+0x84005296,82,sub_84005296,1,
+0x840052e8,80,sub_840052e8,2,EER: tcMiiStationWrite timeout!\n
+0x84005338,110,sub_84005338,0,Why has unalign Addr %x %x %x \n
+0x840053a6,62,sub_840053a6,3,
+0x840053e4,116,counter_init,0,counter_init | %s:%d\n
+0x84005458,862,counter_init_84005458,0,counter_init
+0x840057b6,88,sub_840057b6,0,"Error, Unknow serdes port.\n"
+0x8400580e,78,sub_8400580e,0,
+0x8400585c,420,pon_phy_turn_off,2,mtk_usb_PowerDown(%d). arg error\n | pon_phy_turn_off | %s FAIL\n
+0x84005a00,40,sub_84005a00,2,REBOOTING...\n
+0x84005a28,26,sub_84005a28,1,
+0x84005a42,16,sub_84005a42,1,
+0x84005a52,12,npu_get_support_map,1,
+0x84005a5e,120,sub_84005a5e,0,DriverModel(%d) %s Support DBDC\n
+0x84005ad6,212,sub_84005ad6,0,piNode[%d]               =%x \n | piNode[%d]->bufid        =%d \n | piNode[%d]->pkt_len      =%x \n
+0x84005baa,134,sub_84005baa,0,piNode[%d]           =%x \n | piNode->bufid        =%d \n | piNode->pkt_len \t =%x \n
+0x84005c30,82,sub_84005c30,0,set vxlan mtu %d\n
+0x84005c82,116,tunnel_mail_npu_store_srv6_hdr,0,"tunnel_mail_npu_store_srv6_hdr | invalid idx %d in %s,%d\n"
+0x84005cf6,208,sub_84005cf6,0,set srv6 my ipv6: %02X%02X:%02X%02X:%02X%02X:%02 | set fragment mtu-%d: %d\n | map_info_base %x\n
+0x84005dc6,48,sub_84005dc6,0,L4S not support!!!\n
+0x84005df6,184,sram_set_entry_value,0,"L4S not support!!!\n | sram_set_entry_value | %s [ERROR] expected data_size is %d, now data_si"
+0x84005eae,352,hwnat_mail_set_wait_hwnat_api,0,"%s [ERROR] expected data_size is %d, now data_si | hwnat_mail_set_wait_hwnat_api | %s fail\n"
+0x8400600e,56,sub_8400600e,2,
+0x84006046,98,sram_set_entry,0,"%s [ERROR] expected data_size is %d, now data_si | sram_set_entry"
+0x840060a8,456,sub_840060a8,0,"not support unknow funcType\n | Offset: %08zx, Value: 0x%08x\n | Error: invalid funcId! hwnat_mail_data->funcType"
+0x84006270,106,sub_84006270,0,
+0x840062da,474,sub_840062da,0,
+0x840064b4,104,sub_840064b4,9,
+0x8400651c,162,sub_8400651c,11,
+0x840065be,172,sub_840065be,0,
+0x8400666a,76,sub_8400666a,0,
+0x840066b6,60,sub_840066b6,0,
+0x840066f2,156,sub_840066f2,0,
+0x8400678e,42,sub_8400678e,0,
+0x840067b8,156,sub_840067b8,3,
+0x84006854,64,sub_84006854,4,
+0x84006894,166,sub_84006894,0,
+0x8400693a,2012,sub_8400693a,6,
+0x84007116,76,sub_84007116,0,
+0x84007162,568,sub_84007162,1,IP check use White List\n | IP check use Black List\n
+0x8400739a,150,sub_8400739a,8,
+0x84007430,200,sub_84007430,0,"Error index %d, should be 0~15!\n"
+0x840074f8,44,sub_840074f8,0,"Error index %d, should be 0~15!\n"
+0x84007524,178,sub_84007524,1,
+0x840075d6,194,sub_840075d6,2,input gdm_sel error gdm_sel=%d\n
+0x84007698,304,sub_84007698,1,
+0x840077c8,244,sub_840077c8,1,
+0x840078bc,844,sub_840078bc,2,
+0x84007c08,612,sub_84007c08,2,
+0x84007e6c,3624,sub_84007e6c,1,"unknown chipid, module load fail!\n"
+0x84008c94,730,sub_84008c94,1,
+0x84008f6e,302,sub_84008f6e,0,
+0x8400909c,216,tdma_npu_transmit_packet_done,2,tdma_npu_transmit_packet_done | %s L%d curIdx=%d txDmaIdx=%d done=0\n
+0x84009174,32,sub_84009174,0,
+0x84009194,32,sub_84009194,0,
+0x840091b4,544,npu_ppe_cdm4_tx_submit,2,tdma tx (%d) full. cpu %d desc word %x\n
+0x840093d4,146,sub_840093d4,1,
+0x84009466,128,sub_84009466,1,
+0x840094e6,188,sub_840094e6,1,
+0x840095a2,132,sub_840095a2,2,
+0x84009626,152,sub_84009626,2,
+0x840096be,54,sub_840096be,1,
+0x840096f4,40,sub_840096f4,2,
+0x8400971c,256,sub_8400971c,2,TDMA_TR471_TX_RING=%d\n | TR471_TDMA_TX_DSCP_NUM=%d\n
+0x8400981c,242,sub_8400981c,1,
+0x8400990e,82,sub_8400990e,1,
+0x84009960,326,sub_84009960,1,
+0x84009aa6,766,sub_84009aa6,1,prepared array not enough %d\n
+0x84009da4,548,npu_ppe_wdma_rx_dequeue,2,
+0x84009fc8,402,sub_84009fc8,1,skbufid=%d index=%d maclloc failed\n
+0x8400a15a,108,sub_8400a15a,1,
+0x8400a1c6,294,tdma_tr471_rx_init,2,tdma_tr471_rx_init | TDMA_TR471_RX_RING=%d\n
+0x8400a2ec,120,sub_8400a2ec,0,%x = %x\n
+0x8400a364,88,sub_8400a364,1,
+0x8400a3bc,58,sub_8400a3bc,1,
+0x8400a3f6,516,npu_slowpath_ring_to_host_rx,2,
+0x8400a5fa,210,sub_8400a5fa,0,
+0x8400a6cc,76,sub_8400a6cc,2,
+0x8400a718,1304,sub_8400a718,0,data: pktaddr = %x pktlen = %d \n | %02x 
+0x8400ac30,684,npu_enq_slowpath_ring,5,
+0x8400aedc,408,sub_8400aedc,0,
+0x8400b074,50,sub_8400b074,1,
+0x8400b0a6,908,eagle_wifi_tx_done_process,1,txdone alloc buffid fail\n
+0x8400b432,318,npu_init_txdone_ring0_eagle,0,[BAND0] txdone init: alloc buffid fail!\n | npu_init_txdone_ring0_eagle | ERROR! %s() rx_ring_size = %d\n
+0x8400b570,86,npu_set_tx_desc_hw_base_impl,1,%s band:%d addr:%x\n | npu_set_tx_ring_desc_phy_base
+0x8400b5c6,244,npu_set_txdone_ring_base_impl,0,********** ERROR ***************\n | npu_set_rx_ring_for_tx_done_phy_base_eagle
+0x8400b6ba,302,npu_npu_init_rxd_band0_eagle,0,"[NPU] Enter %s, band_idx=%d, rx_ring_size=%lu\n | npu_npu_init_rxd_band0_eagle | BAND0"
+0x8400b7e8,320,npu_npu_init_rxd_band1_eagle,0,BAND0 | BAND1 | [%s]rx ring init: alloc buffid fail!\n
+0x8400b928,38,sub_8400b928,1,PCIE_TOTAL_DESC_BASE=%x\n
+0x8400b94e,352,npu_set_pcie_ring_mmio_impl,0,********** ERROR ***************\n | %s() ERROR !!! out of available range:%x \n | npu_set_pcie_base_eagle
+0x8400baae,40,sub_8400baae,1,
+0x8400bad6,16,sub_8400bad6,1,
+0x8400bae6,182,sub_8400bae6,0,ERROR! rx_ring_size = %d\n
+0x8400bb9c,102,sub_8400bb9c,4,
+0x8400bc02,404,npu_rro_msdu_pg_ring_init_eagle,0,[%s]rx ring init: alloc buffid fail!\n | ERROR! rx_ring_size = %d\n | npu_rro_msdu_pg_ring_init_eagle
+0x8400bd96,274,sub_8400bd96,1,
+0x8400bea8,274,sub_8400bea8,1,
+0x8400bfba,238,sub_8400bfba,2,
+0x8400c0a8,238,sub_8400c0a8,2,
+0x8400c196,238,sub_8400c196,2,
+0x8400c284,1836,eagle_rro_ind_cmd_poll,1,"too many big pkt, abort \n"
+0x8400c9b0,350,eagle_handle_rro_msdu_pg_ring,0,eagle_handle_rro_msdu_pg_ring | start %s\n
+0x8400cb0e,524,eagle_handle_ind_cmd_ring_part2,1,start %s\n | eagle_handle_ind_cmd_ring_part2
+0x8400cd1a,172,eagle_handle_ind_cmd_ring_part1,1,start %s\n | eagle_handle_ind_cmd_ring_part1
+0x8400cdc6,744,eagle_handle_rro_refill_msdu_ring,1,start %s\n | eagle_handle_rro_refill_msdu_ring
+0x8400d0ae,242,eagle_wifi_tx_done_loop_func,1,start %s\n | eagle_wifi_tx_done_loop_func
+0x8400d1a0,52,npu_L2C_init,1,npu_L2C_init | %s()NPU use L2 cache\n
+0x8400d1d4,256,sub_8400d1d4,1,
+0x8400d2d4,444,npu_rx_slow_path_queue_init,2,TLB7.7.0.0_v03 | NPU rx init. band:%d Version: NPU_%s\n | npu_rx_slow_path_queue_init
+0x8400d490,330,npu_eagle_tx_init,0,TLB7.7.0.0_v03 | %s() special handling: band is changed to BAND1\ | NPU tx init. band:%d Version: NPU_%s pcie_type:%
+0x8400d5da,160,npu_set_tx_ring_pcie_addr_impl,0,********** ERROR ***************\n | %s() ERROR !!! out of available range:%x \n | npu_set_pcie_base_for_tx_ring_eagle
+0x8400d67a,48,npu_get_dbg_counter_impl,1,
+0x8400d6aa,32,npu_get_wcid_dbg_counter_stub,1,npu_mbox_get_wait_wcid_dbg_counter_wrapper | %s() This is not support !!!\n
+0x8400d6ca,144,npu_get_counter_impl,1,
+0x8400d75a,110,npu_mbox_get_wait_counter_wrapper,0,npu_mbox_get_wait_counter_wrapper | [ERROR]%s() invalid input value:%d \n
+0x8400d7c8,2,sub_8400d7c8,1,
+0x8400d7ca,108,npu_get_npu_info_impl,1,npu_mbox_get_wait_npu_info_wrapper | [ERROR]%s() wrong input value %d\n
+0x8400d836,354,npu_get_rxdesc_base_impl,1,[ERROR]%s() wrong input value %d\n | [NPU] txring_desc_phy_base addr=%x band_idx=%d \
+0x8400d998,186,npu_get_fw_version_impl,1,TLB7.7.0.0_v03 | false | isForceToCpu=%s\n
+0x8400da52,44,npu_set_error_retry_times_impl,1,enq_error_retry_times = %d !!!\n | npu_mbox_set_wait_ddone_cnt_flag_wrapper | %s() not support\n
+0x8400da7e,20,npu_set_fast_flag_stub,1,%s() not support\n | npu_mbox_set_wait_fast_flag_wrapper
+0x8400da92,24,npu_set_pcie_port_type_impl,1,PCIe_Port_Type = %d !!!\n
+0x8400daaa,36,npu_set_pcie_state_impl,1,[ERROR] band_idx is wrong value %d !!!\n
+0x8400dace,100,npu_set_force_to_cpu_impl,1,false | isForceToCpu=%s\n | true
+0x8400db32,20,npu_mbox_set_wait_flushall_timeout_wrapper,1,%s() not support\n | npu_mbox_set_wait_flushall_timeout_wrapper
+0x8400db46,20,npu_mbox_set_wait_flushone_timeout_wrapper,1,%s() not support\n | npu_mbox_set_wait_flushone_timeout_wrapper
+0x8400db5a,100,npu_set_test_noba_impl,1,false | true | isforTestNoBA=%s\n
+0x8400dbbe,80,npu_set_pkt_buf_addr_impl,1,********** ERROR ***************\n | %s() ERROR !!! out of available range:%x \n | pkt_buf_addr=%x\n
+0x8400dc0e,80,npu_set_dram_ba_node_addr_impl,1,********** ERROR ***************\n | %s() ERROR !!! out of available range:%x \n | got MSDU PG packet pool address:%x\n
+0x8400dc5e,98,npu_set_driver_model_impl,1,driverModel=%d(%s)\n
+0x8400dcc0,26,wifi_mail_set_wait_npu_band0_on_cpu_wrapper,1,wifi_mail_set_wait_npu_band0_on_cpu_wrapper | %s L%d not support on eagle\n
+0x8400dcda,20,npu_mbox_set_wait_bar_info_wrapper,1,npu_mbox_set_wait_bar_info_wrapper | %s() return due to no BA \n
+0x8400dcee,20,npu_mbox_set_wait_ba_win_size_wrapper,1,%s() return due to no BA \n | npu_mbox_set_wait_ba_win_size_wrapper
+0x8400dd02,128,npu_set_tran_to_cpu_impl,1,set wait!  not Force to CPU \n
+0x8400dd82,302,npu_set_desc_ring_size_impl,1,[NPU] ignore tx done ring1 currently because of  | npu_mbox_init_rxd_wrapper
+0x8400deb0,252,_icv_err_mbox_handle,1,clear icv err tbl:%x\n | _icv_err_mbox_handle
+0x8400dfac,4,sub_8400dfac,1,
+0x8400dfb0,44,npu_set_token_size,1,"npu_set_token_size | [NPU] %s, token_size=%lx \n"
+0x8400dfdc,26,npu_get_ring_size_impl,1,npu_mbox_txrx_ring_ring_size_get_wrapper | %s L%d not support on bellwether\n
+0x8400dff6,38,npu_get_dma_addr_impl,1,%s L%d not support on bellwether\n | npu_mbox_txrx_ring_dma_addr_get_wrapper
+0x8400e01c,26,npu_set_inode_pcie_swap_impl,1,%s L%d not support on bellwether\n | npu_mbox_pcie_swap_set_wrapper
+0x8400e036,26,npu_set_inode_stop_action_impl,1,%s L%d not support on bellwether\n | npu_mbox_stop_set_wrapper
+0x8400e050,26,npu_set_inode_hw_cfg_info_impl,1,%s L%d not support on bellwether\n | npu_mbox_rx_hw_cfg_set_wrapper
+0x8400e06a,26,npu_set_inode_debug_flag_impl,1,%s L%d not support on bellwether\n | npu_mbox_set_debug_flag_wrapper
+0x8400e084,522,npu_set_inode_txrx_reg_addr_dispatch,1,clear icv err tbl:%x\n | run buf id reset\n | NPU got init done in host\n
+0x8400e28e,4,sub_8400e28e,1,
+0x8400e292,38,npu_mbox_set_tx_ring_desc_phy_base_wrapper,1,npu_mbox_set_tx_ring_desc_phy_base_wrapper | %s L%d [WARN] wifi tx ring is allocated on SRAM\
+0x8400e2b8,4,sub_8400e2b8,1,
+0x8400e2bc,82,npu_mbox_set_wait_tx_pkt_buf_addr_wrapper,1,********** ERROR ***************\n | %s() ERROR !!! out of available range:%x \n | npu_mbox_set_wait_tx_pkt_buf_addr_wrapper
+0x8400e30e,34,sub_8400e30e,1,tx_bufid_pool_chk addr =%lx\n
+0x8400e330,196,core0_wifi_init_wrapper,1,core0_wifi_init_wrapper | %s finish\n | npu_offload_wifi_tx_ring_init
+0x8400e3f4,8,sub_8400e3f4,1,
+0x8400e3fc,1012,npu_tx_rx_slow_path_handle,1,start %s\n | npu_tx_rx_slow_path_handle
+0x8400e7f0,8,sub_8400e7f0,1,
+0x8400e7f8,8,sub_8400e7f8,1,
+0x8400e800,8,sub_8400e800,1,
+0x8400e808,114,core7_wifi_init_wrapper,1,%s finish\n | core7_wifi_init_wrapper | pkt_tx_queue_init_eagle
+0x8400e87a,974,eagle_host_tx_handoff_drain,2,"sband0 cpuindex = %d, dmaindex = %d | sband1 cpuindex = %d, dmaindex = %d"
+0x8400ec48,450,eagle_band0_band1_tx_fast_path,1,start %s\n | eagle_band0_band1_tx_fast_path
+0x8400ee0a,6,sub_8400ee0a,1,
+0x8400ee10,294,eagle_init_hif_txd_v2_1_templates,0,
+0x8400ef36,396,npu_set_tx_ring_buf_space_phy_base_eagle,0,********** ERROR ***************\n | %s() ERROR !!! out of available range:%x \n | npu_set_tx_ring_buf_space_phy_base_eagle
+0x8400f0c2,2,sub_8400f0c2,1,
+0x8400f0c4,240,eagle_host_tx_gdma_enqueue,2,
+0x8400f1b4,54,sub_8400f1b4,4,
+0x8400f1ea,830,eagle_submit_wfdma_tx_desc,2,"fband0 cpuindex = %d, dmaindex = %d | fband1 cpuindex = %d, dmaindex = %d"
+0x8400f528,272,npu_host_rx_dma_write_desc,2,
+0x8400f638,506,npu_host_tx_ring_poll,2,npu_get_hostadpt_path_poll_mtk | %s:%d reinit npu tx ring base !!!!!\n
+0x8400f832,140,sub_8400f832,1,
+0x8400f8be,500,npu_deliver_to_host_rx_ring,3,Ring Index error!\n
+0x8400fab2,96,sub_8400fab2,13,"not support type[wificase:%d,wifisubcase:%d]\n"
+0x8400fb12,6,sub_8400fb12,1,
+0x8400fb18,4,mbox_set_2_init_done_stub,0,
+0x8400fb1c,18,mbox_get_1_last_rate_stub,0,
+0x8400fb2e,18,mbox_set_23_tx_pkt_buf_addr,0,
+0x8400fb40,68,mbox_set_29_ratelimit_ctrl,0,wifi_mail_set_wait_ratelimit_ctrl | %s:%d band_idx=%d bssid_idx=%d ctrl=%d !!!\n
+0x8400fb84,48,mbox_set_32_tx_buf_check_addr,0,wifi_mail_set_wait_tx_buf_check_addr | %s:%d !!!!! \n
+0x8400fbb4,22,mbox_set_22_txdone_ring_base,0,
+0x8400fbca,22,mbox_set_21_tx_buf_space_base,0,
+0x8400fbe0,54,mbox_set_20_tx_desc_hw_base,0,wifi_mail_set_wait_tx_ring_desc_phy_addr | %s: [band_idx=%d] desc phy addr=%lx \n
+0x8400fc16,22,mbox_set_19_tx_ring_pcie_addr,0,
+0x8400fc2c,30,mbox_set_24_inode_txrx_reg_addr,0,
+0x8400fc4a,50,mbox_set_25_inode_debug_flag,0,set band:%d debugflag=%d\n
+0x8400fc7c,76,mbox_set_26_inode_hw_cfg_info,0,"wifi_mail_set_wait_inode_cfg_info | %s L%d set band %d epmask=%d, vap_mask=%d\n"
+0x8400fcc8,52,mbox_set_27_inode_stop_action,0,wifi_mail_set_wait_inode_stop_action | %s L%d set. band:%d\n
+0x8400fcfc,50,mbox_set_28_inode_pcie_swap,0,wifi_mail_set_wait_inode_pcie_swap | %s L%d set %d\n
+0x8400fd2e,32,mbox_get_8_npu_support_map,0,
+0x8400fd4e,62,mbox_get_6_dma_addr,0,get dma addr. band=%d dir=%d addr=%x\n
+0x8400fd8c,56,mbox_get_7_ring_size,0,wifi_mail_get_wait_ring_size | %s get wait size =%d\n
+0x8400fdc4,22,mbox_set_0_pcie_addr,0,
+0x8400fdda,66,mbox_set_33_token_id_size,0,"can not set size = %u , please set size > %u && "
+0x8400fe1c,24,mbox_set_6_del_sta_icv_err,0,
+0x8400fe34,22,mbox_set_1_desc_size,0,
+0x8400fe4a,54,mbox_set_3_tran_to_cpu,0,wifi_mail_set_wait_tran2cpu | %s() interfaceID = %u \n
+0x8400fe80,24,mbox_set_4_ba_win_size,0,
+0x8400fe98,20,mbox_set_5_driver_model,0,
+0x8400feac,18,mbox_set_7_dram_ba_node_addr,0,
+0x8400febe,18,mbox_set_8_pkt_buf_addr,0,
+0x8400fed0,20,mbox_set_9_is_test_noba,0,
+0x8400fee4,20,mbox_set_10_flushone_timeout,0,
+0x8400fef8,20,mbox_set_11_flushall_timeout,0,
+0x8400ff0c,20,mbox_set_12_is_force_to_cpu,0,
+0x8400ff20,20,mbox_set_13_pcie_state,0,
+0x8400ff34,20,mbox_set_14_pcie_port_type,0,
+0x8400ff48,20,mbox_set_15_error_retry_times,0,
+0x8400ff5c,24,mbox_set_16_bar_info,0,
+0x8400ff74,20,mbox_set_17_fast_flag,0,
+0x8400ff88,20,mbox_set_18_npu_band0_oncpu,0,
+0x8400ff9c,28,mbox_get_0_npu_info,0,
+0x8400ffb8,258,mbox_get_2_counter,0,
+0x840100ba,26,mbox_get_9_mdc_lock_addr,0,
+0x840100d4,28,mbox_get_3_dbg_counter,0,
+0x840100f0,28,mbox_get_5_wcid_dbg_counter,0,
+0x8401010c,56,mbox_set_31_arht_chip_info,0,
+0x84010144,32,wifi_mail_set_wait_arht_chip_info,0,wifi_mail_set_wait_arht_chip_info | %s get phy tx gpio error\n
+0x84010164,66,mbox_get_4_rxdesc_base,0,wifi_mail_get_wait_rxdesc_base | %s: not support\n
+0x840101a6,66,mbox_get_10_npu_version,0,%s: not support\n | wifi_mail_get_wait_npu_version
+0x840101e8,4,mbox_set_30_hwnat_init_stub,0,
+0x840101ec,12,sub_840101ec,2,
+0x840101f8,226,sub_840101f8,13,
+0x840102da,208,sub_840102da,8,
+0x840103aa,168,sub_840103aa,10,
+0x84010452,152,sub_84010452,3,
+0x840104ea,46,sub_840104ea,2,
+0x84010518,410,sub_84010518,0,
+0x840106b2,14,sub_840106b2,2,
+0x840106c0,266,sub_840106c0,1,
+0x840107ca,7544,sub_840107ca,3,0123456789abcdef
+0x84012542,204,sub_84012542,1,
+0x8401260e,582,sub_8401260e,11,
+0x84012854,72,sub_84012854,8,
+0x8401289c,78,sub_8401289c,5,
+0x840128ea,116,sub_840128ea,2,
+0x8401295e,24,sub_8401295e,15,
+0x84012976,46,sub_84012976,1,
+0x840129a4,40,sub_840129a4,5,
+0x840129cc,166,sub_840129cc,11,
+0x84012a72,196,sub_84012a72,11,
+0x84012b36,16,sub_84012b36,11,
+0x84012b46,306,sub_84012b46,3,
+0x84012c78,268,sub_84012c78,7,
+0x84012d84,746,sub_84012d84,3,
+0x8401306e,238,sub_8401306e,3,
+0x8401315c,130,sub_8401315c,6,
+0x840131de,760,sub_840131de,4,
+0x840134d6,944,sub_840134d6,3,
+0x84013886,236,sub_84013886,2,
+0x84013972,3664,sub_84013972,3, NaN  |  -Infinity  |  Infinity 
+0x840147c2,68,sub_840147c2,1,
+0x84014806,130,sub_84014806,5,POSIX
+0x84014888,1602,sub_84014888,6,
+0x84014eca,42,sub_84014eca,0,
+0x84014ef4,168,sub_84014ef4,2,
+0x84014f9c,2,sub_84014f9c,5,
+0x84014f9e,2,sub_84014f9e,13,
+0x84014fa0,102,sub_84014fa0,10,
+0x84015006,18,sub_84015006,1,
+0x84015018,178,sub_84015018,3,
+0x840150ca,162,sub_840150ca,0,
+0x8401516c,72,sub_8401516c,2,
+0x840151b4,110,sub_840151b4,2,
+0x84015222,26,sub_84015222,0,
+0x8401523c,372,sub_8401523c,2,
+0x840153b0,194,sub_840153b0,0,
+0x84015472,286,sub_84015472,0,
+0x84015590,388,sub_84015590,0,
+0x84015714,200,sub_84015714,2,
+0x840157dc,214,sub_840157dc,0,
+0x840158b2,94,sub_840158b2,0,
+0x84015910,254,sub_84015910,0,
+0x84015a0e,58,sub_84015a0e,6,
+0x84015a48,124,sub_84015a48,2,
+0x84015ac4,66,sub_84015ac4,0,
+0x84015b06,76,sub_84015b06,5,
+0x84015b52,286,sub_84015b52,3,
+0x84015c70,122,sub_84015c70,1,
+0x84015cea,102,sub_84015cea,5,
+0x84015d50,3444,sub_84015d50,49,0123456789abcdef | 0123456789ABCDEF
+0x84016ac4,130,sub_84016ac4,2,
+0x84016b46,1144,sub_84016b46,1,
+0x84016fbe,200,sub_84016fbe,1,
+0x84017086,116,sub_84017086,1,
+0x840170fa,8,sub_840170fa,1,
+0x84017102,862,sub_84017102,4,
+0x84017460,850,sub_84017460,2,0123456789abcdef
+0x840177b2,1334,sub_840177b2,1,
+0x84017ce8,1084,sub_84017ce8,2,
+0x84018124,166,sub_84018124,8,
+0x840181ca,244,sub_840181ca,1,
+0x840182be,244,sub_840182be,1,
+0x840183b2,2876,sub_840183b2,3,
+0x84018eee,3678,sub_84018eee,1,
+0x84019d4c,236,sub_84019d4c,1,
+0x84019e38,242,sub_84019e38,1,
+0x84019f2a,338,sub_84019f2a,3,
+0x8401a07c,560,sub_8401a07c,2,
+0x8401a2ac,15156,sub_8401a2ac,23,
