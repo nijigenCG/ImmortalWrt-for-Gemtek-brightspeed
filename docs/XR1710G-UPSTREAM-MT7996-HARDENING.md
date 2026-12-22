@@ -44,3 +44,22 @@ This second surgical upstream `openwrt/mt76` batch backports four low-risk safet
   - `DL -P 8 (20s)`: **`3287.0 Mbps`** (`1s 2899..3474 Mbps`, `retx = 524`, matching fresh-boot Slot A `ce0bee53` `3329.7 Mbps` within `-1.28%`); concurrent `TOS 0xb8` Ping `45/45` (`0%` loss, `p50 10.6 / p95 23.4 / max 30.6 ms`, `0 >50 ms`).
   - `UL -P 8 (15s)`: **`2192.79 Mbps`** (`1s 1837..2832 Mbps`, `retx = 126`); concurrent `TOS 0xb8` Ping `45/45` (`0%` loss, `p50 9.49 / p95 17.6 / max 18.6 ms`, `0 >50 ms`).
 - **Companion `9999b` A/B/A & NPU RX DMA trace (`Q01/Q02` follow-up)**: Live `devmem` register sniping (`0x1ec0d030/038/198/19c`) plus zero-reboot Slot B A/B/A toggling (`A1 ON → B1 OFF → A2 ON → B2 both OFF`) proved `MT_RXQ_NPU1` (`q=20`) drains cleanly 150–374 times/s throughout the 200 ms non-PPE `ICMP 0x00` stall and carries `ICMP 0x00`, `ICMP 0xb8`, `UDP`, and unbound `TCP` with identical DMA metadata (`q=20`, `srcp=23 PPE`, `crsn=14 HIT_UNBIND`). Turning `9999b` off degraded latency (`p95 221 / max 352 ms`) and increased `NPU1` IRQs by `+28%`; `9999b` is cleared and retained.
+
+---
+
+## Batch 3 (`9999zc`–`9999zf`, `PKG_RELEASE=14`): Duplicate WTBL Boundary/Reset & Peer NSS/LDPC Negotiation
+
+This third surgical upstream `openwrt/mt76` batch backports the verified `C02b` (WTBL + PPE offload limit) and `C02c` (peer `rx_nss` / AP LDPC capability masking) pairs onto `mt76` (`PKG_RELEASE 13 -> 14`), all confined to `mt7996e.ko` (`mt76.ko` and `mt76-connac-lib.ko` `.text` unchanged; `2ca4d4280c` in `mt76_tx` hot path intentionally omitted):
+
+| Patch | Upstream Commit | Summary |
+|---|---|---|
+| `9999zc` | `2640e666bd` | Re-send `mt7996_mcu_set_dup_wtbl()` during `mt7996_mac_restart()` full chip resets so firmware reload does not leave duplicate WTBL disabled (and gate `is_mt7990()` inside `mt7996_mcu_set_dup_wtbl()`). |
+| `9999zd` | `7b0f303b12` | Align duplicate WTBL base with firmware (`min(MT7996_WTBL_STA + 1, 0x400) - 80`) and enforce `mt7996_wtbl_sta_limit()` in WCID allocation and `mt7996_net_fill_forward_path()` so station WCIDs never collide with the duplicate WTBL range. |
+| `9999ze` | `dd70a38d1f` | Clamp peer HE and EHT MCS/NSS maps to `link_sta->rx_nss` so Operating Mode Notification stream limits propagate to firmware. |
+| `9999zf` | `4fe0a8453c` | Mask LDPC bits in `STA_REC_HT`, `STA_REC_VHT`, and `STA_REC_HE_V2` against AP `link_conf->{ht,vht,he}_ldpc` (adapted to local patch `9999` in `mt7996_mcu_add_rate_ctrl()`). Pre-audit verified `iw phy0 info`, `hostapd_eid_he_capab()`, and `mac80211/cfg.c` keep `he_ldpc` set across 2.4/5/6 GHz. |
+
+### Single-Variable Slot A (`--mode trial`) Verification & `W03`/`W05` 600s Soak (2026-12-22)
+
+- **`C02b` (`9999zc`+`9999zd`) isolated Slot A trial**: 40 tri-band STAs (`37/1/2`) reconnected, active PPE offload `ppe_bind_6g = 18→26`, 6 GHz `DL -P 8 = 2905.7 Mbps` (peak `3008`, `0xb8` `40/40` 0% loss `p50 13.7 / p95 25.3 ms`), `UL -P 8 = 2452.5 Mbps` (`0xb8` `30/30` 0% loss), `AER = 0/0`, `dmesg` 0 warnings.
+- **`C02c` (`9999ze`+`9999zf`) stationary Slot A trial** (`ph_rssi = -40 dBm / AP -52 dBm`): 39 tri-band STAs (`34/3/2`), active `ppe_bind_6g = 17→25`, **6 GHz `DL -P 8 = 3300.6 Mbps`** (peak `3524.0 Mbps`, **`EHT-MCS 11 4803.8 MBit/s`** confirming `he_ldpc` active), `UL -P 8 = 2291.4 Mbps` (peak `2866`, `0xb8` `30/30` 0% loss `p50 8.17 / p95 26.7 ms`), `AER = 0/0`, `dmesg` 0 warnings.
+- **Companion `W03` & `W05` 600s healthy steady-state soak (`387653bd` Slot B, `-40 / AP -52 dBm`)**: Moving out of `-17 dBm` extreme near-field saturation eliminated sustained collapse (`3×30s DL P8 = 2955.4 Mbps`, `0.90%` drift), and continuous 600s `DL -P 8` sustained **`2952.34 Mbps`** (`206.22 GiB`, first-to-last 60s `-0.97%`, **`0/600` seconds `< 2500 Mbps`**, `HW PER = 1.19%`, `200+` A-MPDU `77.77%`, `PLE 7-MSDU 98.98%`, `EHT-MCS 9` locked, `0xb8` `200/200` 0% loss, `phy0.2 58→65°C` `throt = 0`, 0 reassociations, `AER = 0/0`, 0 `dmesg` warnings).

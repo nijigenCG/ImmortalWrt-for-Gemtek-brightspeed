@@ -1,0 +1,98 @@
+From: Felix Fietkau <nbd@nbd.name>
+Subject: [PATCH] wifi: mt76: mt7996: keep station wcids out of the duplicate WTBL range
+
+Backported from openwrt/mt76 (7b0f303b12).
+
+---
+diff --git a/mt7996/init.c b/mt7996/init.c
+index bfc2825..d3fc872 100755
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -1274,7 +1274,8 @@ static int mt7996_variant_fem_init(struct mt7996_dev *dev)
+ 
+ int mt7996_global_wcid_init(struct mt7996_dev *dev)
+ {
+-	int idx = mt76_wcid_alloc(dev->mt76.wcid_mask, MT7996_WTBL_STA);
++	int idx = mt76_wcid_alloc(dev->mt76.wcid_mask,
++				  mt7996_wtbl_sta_limit(dev));
+ 
+ 	if (idx)
+ 		return -ENOSPC;
+diff --git a/mt7996/main.c b/mt7996/main.c
+index 1d423a1..ca417d9 100755
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -1345,7 +1345,7 @@ mt7996_mac_sta_init_link(struct mt7996_dev *dev,
+ 	if (!phy)
+ 		return -EINVAL;
+ 
+-	idx = mt76_wcid_alloc(dev->mt76.wcid_mask, MT7996_WTBL_STA);
++	idx = mt76_wcid_alloc(dev->mt76.wcid_mask, mt7996_wtbl_sta_limit(dev));
+ 	if (idx < 0)
+ 		return -ENOSPC;
+ 
+@@ -3313,7 +3313,8 @@ mt7996_net_fill_forward_path(struct ieee80211_hw *hw,
+ 	if (!msta_link)
+ 		return -EIO;
+ 
+-	if (!msta_link->wcid.sta || msta_link->wcid.idx > MT7996_WTBL_STA)
++	if (!msta_link->wcid.sta ||
++	    msta_link->wcid.idx >= mt7996_wtbl_sta_limit(dev))
+ 		return -EIO;
+ 
+ 	wed = mt7996_sta_wed(dev, msta_link);
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+index 2f3c358..404ebe4 100755
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -6327,7 +6327,6 @@ int mt7996_mcu_cp_support(struct mt7996_dev *dev, u8 mode)
+ 
+ int mt7996_mcu_set_dup_wtbl(struct mt7996_dev *dev)
+ {
+-#define DUP_WTBL_NUM	80
+ 	struct {
+ 		u8 _rsv[4];
+ 
+@@ -6339,8 +6338,8 @@ int mt7996_mcu_set_dup_wtbl(struct mt7996_dev *dev)
+ 	} __packed req = {
+ 		.tag = cpu_to_le16(UNI_CHIP_CONFIG_DUP_WTBL),
+ 		.len = cpu_to_le16(sizeof(req) - 4),
+-		.base = cpu_to_le16(MT7996_WTBL_STA - DUP_WTBL_NUM + 1),
+-		.num = cpu_to_le16(DUP_WTBL_NUM),
++		.base = cpu_to_le16(mt7996_dup_wtbl_base(dev)),
++		.num = cpu_to_le16(MT7996_DUP_WTBL_NUM),
+ 	};
+ 
+ 	if (is_mt7990(&dev->mt76))
+diff --git a/mt7996/mt7996.h b/mt7996/mt7996.h
+index 2cb84b1..26c35bb 100755
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -18,6 +18,7 @@
+ #define MT7996_WTBL_RESERVED		(mt7996_wtbl_size(dev) - 1)
+ #define MT7996_WTBL_STA			(MT7996_WTBL_RESERVED - \
+ 					 mt7996_max_interface_num(dev))
++#define MT7996_DUP_WTBL_NUM		80
+ 
+ #define MT7996_WATCHDOG_TIME		(HZ / 10)
+ #define MT7996_RESET_TIMEOUT		(30 * HZ)
+@@ -948,6 +949,19 @@ static inline u16 mt7996_wtbl_size(struct mt7996_dev *dev)
+ 	return (dev->wtbl_size_group << 8) + MT7996_WTBL_BMC_SIZE;
+ }
+ 
++static inline u16 mt7996_dup_wtbl_base(struct mt7996_dev *dev)
++{
++	return min_t(u16, MT7996_WTBL_STA + 1, 0x400) - MT7996_DUP_WTBL_NUM;
++}
++
++static inline u16 mt7996_wtbl_sta_limit(struct mt7996_dev *dev)
++{
++	if (is_mt7990(&dev->mt76))
++		return MT7996_WTBL_STA;
++
++	return mt7996_dup_wtbl_base(dev);
++}
++
+ void mt7996_dual_hif_set_irq_mask(struct mt7996_dev *dev, bool write_reg,
+ 				  u32 clear, u32 set);
+ 

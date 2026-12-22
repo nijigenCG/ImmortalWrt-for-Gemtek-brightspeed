@@ -1,0 +1,48 @@
+From: Felix Fietkau <nbd@nbd.name>
+Subject: [PATCH] wifi: mt76: mt7996: set the duplicate WTBL range again after a reset
+
+Backported from openwrt/mt76 (2640e666bd).
+
+---
+diff --git a/mt7996/init.c b/mt7996/init.c
+index c16f097..bfc2825 100755
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -810,9 +810,7 @@ static void mt7996_init_work(struct work_struct *work)
+ 	mt7996_mcu_set_eeprom(dev);
+ 	mt7996_mac_init(dev);
+ 	mt7996_txbf_init(dev);
+-
+-	if (!is_mt7990(&dev->mt76))
+-		mt7996_mcu_set_dup_wtbl(dev);
++	mt7996_mcu_set_dup_wtbl(dev);
+ }
+ 
+ void mt7996_wfsys_reset(struct mt7996_dev *dev)
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+index 8b8792b..193dfef 100755
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -2580,6 +2580,8 @@ mt7996_mac_restart(struct mt7996_dev *dev, bool *npu_needs_stop)
+ 	if (ret)
+ 		goto out;
+ 
++	mt7996_mcu_set_dup_wtbl(dev);
++
+ 	mt7996_for_each_phy(dev, phy) {
+ 		if (!test_bit(MT76_STATE_RUNNING, &phy->mt76->state))
+ 			continue;
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+index 38167b5..2f3c358 100755
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -6343,6 +6343,9 @@ int mt7996_mcu_set_dup_wtbl(struct mt7996_dev *dev)
+ 		.num = cpu_to_le16(DUP_WTBL_NUM),
+ 	};
+ 
++	if (is_mt7990(&dev->mt76))
++		return 0;
++
+ 	return mt76_mcu_send_msg(&dev->mt76, MCU_WM_UNI_CMD(CHIP_CONFIG), &req,
+ 				 sizeof(req), true);
+ }
