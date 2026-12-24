@@ -1,0 +1,17 @@
+Subject: bridger: 检查周期硬件流统计消息分配结果
+
+消息分配失败时结束本次统计读取，避免访问空对象。
+保持原每设备一次统计标记与下轮刷新机制。
+不改变消息内容、发送、ACK、老化或转发策略。
+
+--- a/nl.c
++++ b/nl.c
+@@ -949,6 +949,8 @@
+ 
+ 	dev->offload_update = false;
+ 	msg = nlmsg_alloc_simple(RTM_GETTFILTER, NLM_F_REQUEST | NLM_F_DUMP);
++	if (!msg)
++		return;
+ 	nlmsg_append(msg, &tcmsg, sizeof(tcmsg), NLMSG_ALIGNTO);
+ 	nl_send_auto_complete(cmd_sock, msg);
+ 	nlmsg_free(msg);
