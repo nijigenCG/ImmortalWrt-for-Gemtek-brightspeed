@@ -1,0 +1,20 @@
+Subject: [PATCH] iwinfo: 修正指定站点未找到时的后端清理
+
+指定 MAC 的站点查询没有匹配结果时，仍需像正常查询一样释放
+本次使用的无线查询后端。保持原未找到错误码、无响应体及所有
+正常查询行为不变。
+---
+--- a/iwinfo.c
++++ b/iwinfo.c
+@@ -591,8 +591,10 @@
+ 
+ 	if (!macaddr)
+ 		blobmsg_close_array(&buf, c);
+-	else if (!found)
++	else if (!found) {
++		rpc_iwinfo_close();
+ 		return UBUS_STATUS_NOT_FOUND;
++	}
+ 
+ 	ubus_send_reply(ctx, req, buf.head);
+ 
