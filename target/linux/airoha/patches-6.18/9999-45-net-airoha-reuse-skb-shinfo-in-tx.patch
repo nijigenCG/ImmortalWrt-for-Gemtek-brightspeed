@@ -1,0 +1,30 @@
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -3115,6 +3115,7 @@
+ 	const struct airoha_pon_ctrl_tx_info *ctrl)
+ {
+ 	u32 nr_frags, pon_tag, tag, msg0, msg1, len;
++	const struct skb_shared_info *shinfo;
+ 	struct airoha_queue_entry *e;
+ 	struct airoha_qdma *qdma;
+ 	struct netdev_queue *txq;
+@@ -3236,7 +3237,8 @@
+ 	/* skb->dev identifies the pon, omci, or oam netdev owning the BQL queue. */
+ 	skb->dev = owner_netdev;
+ 	txq = skb_get_tx_queue(owner_netdev, skb);
+-	nr_frags = 1 + skb_shinfo(skb)->nr_frags;
++	shinfo = skb_shinfo(skb);
++	nr_frags = 1 + shinfo->nr_frags;
+ 
+ 	if (q->queued + nr_frags >= q->ndesc) {
+ 		/* not enough space in the queue */
+@@ -3261,7 +3263,7 @@
+ 
+ 	while (true) {
+ 		struct airoha_qdma_desc *desc = &q->desc[index];
+-		skb_frag_t *frag = &skb_shinfo(skb)->frags[i];
++		const skb_frag_t *frag = &shinfo->frags[i];
+ 		u32 val;
+ 
+ 		list_move_tail(&e->list, &tx_list);

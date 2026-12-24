@@ -1,0 +1,35 @@
+diff --git a/drivers/net/ethernet/airoha/airoha_ppe.c b/drivers/net/ethernet/airoha/airoha_ppe.c
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -972,22 +972,23 @@
+ static int airoha_ppe_foe_commit_sram_entry(struct airoha_ppe *ppe, u32 hash)
+ {
+ 	struct airoha_foe_entry *hwe = ppe->foe + hash * sizeof(*hwe);
++	void __iomem *fe_regs = ppe->eth->fe_regs;
+ 	bool ppe2 = hash >= PPE_SRAM_NUM_ENTRIES;
++	u32 ram_ctrl = REG_PPE_RAM_CTRL(ppe2);
+ 	u32 *ptr = (u32 *)hwe, val;
+ 	int i;
+ 
+ 	for (i = 0; i < sizeof(*hwe) / sizeof(*ptr); i++)
+-		airoha_fe_wr(ppe->eth, REG_PPE_RAM_ENTRY(ppe2, i), ptr[i]);
++		airoha_wr(fe_regs, REG_PPE_RAM_ENTRY(ppe2, i), ptr[i]);
+ 
+ 	wmb();
+-	airoha_fe_wr(ppe->eth, REG_PPE_RAM_CTRL(ppe2),
+-		     FIELD_PREP(PPE_SRAM_CTRL_ENTRY_MASK, hash) |
+-		     PPE_SRAM_CTRL_WR_MASK | PPE_SRAM_CTRL_REQ_MASK);
+-
+-	return read_poll_timeout_atomic(airoha_fe_rr, val,
++	airoha_wr(fe_regs, ram_ctrl,
++		  FIELD_PREP(PPE_SRAM_CTRL_ENTRY_MASK, hash) |
++		  PPE_SRAM_CTRL_WR_MASK | PPE_SRAM_CTRL_REQ_MASK);
++
++	return read_poll_timeout_atomic(airoha_rr, val,
+ 					val & PPE_SRAM_CTRL_ACK_MASK,
+-					10, 100, false, ppe->eth,
+-					REG_PPE_RAM_CTRL(ppe2));
++					10, 100, false, fe_regs, ram_ctrl);
+ }
+ 
+ static int airoha_ppe_foe_commit_entry(struct airoha_ppe *ppe,

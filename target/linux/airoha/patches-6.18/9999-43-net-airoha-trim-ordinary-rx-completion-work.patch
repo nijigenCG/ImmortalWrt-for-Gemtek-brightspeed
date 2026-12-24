@@ -1,0 +1,162 @@
+Subject: net: airoha: 减少普通接收完成的 CPU 工作
+
+完成槽的源端口元数据只读取一次，普通队列不读取 LRO 专用元数据。
+有效的软件 tail 增一或回零；下一值超出范围时保留原取余回退。
+
+DMA 完成与屏障、LRO 处理、补槽、异常及数据包转发策略保持不变。
+三处改动均来自同一目标源码树中此前独立复核的试验。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -746,16 +746,16 @@
+ 
+ 	return nframes;
+ }
+ 
+ static struct airoha_gdm_dev *
+-airoha_qdma_get_gdm_dev(struct airoha_eth *eth, struct airoha_qdma_desc *desc)
++airoha_qdma_get_gdm_dev(struct airoha_eth *eth, u32 msg1)
+ {
+ 	struct airoha_gdm_port *port;
+ 	u16 p, d;
+ 
+-	if (eth->soc->ops.get_dev_from_sport(desc, &p, &d))
++	if (eth->soc->ops.get_dev_from_sport(msg1, &p, &d))
+ 		return ERR_PTR(-ENODEV);
+ 
+ 	if (p >= ARRAY_SIZE(eth->ports))
+ 		return ERR_PTR(-ENODEV);
+ 
+@@ -771,23 +771,24 @@
+ 
+ static int airoha_qdma_lro_rx_skb(struct airoha_queue *q,
+ 				  struct airoha_qdma_desc *desc,
+ 				  u32 msg1, u32 len)
+ {
+-	u32 th_off, tcp_ack_seq, data_off, agg_count = 1;
+-	u32 msg2 = le32_to_cpu(READ_ONCE(desc->msg2));
++	u32 th_off, tcp_ack_seq, data_off, agg_count, msg2;
+ 	struct skb_shared_info *shinfo;
+ 	struct sk_buff *skb = q->skb;
+ 	u16 tcp_win, l2_len;
+ 	struct tcphdr *th;
+ 	bool ipv4, ipv6;
+ 
+-	if (airoha_qdma_is_lro_queue(q)) {
+-		agg_count = FIELD_GET(QDMA_ETH_RXMSG_AGG_COUNT_MASK, msg2);
+-		if (agg_count > AIROHA_RXQ_LRO_MAX_AGG_COUNT)
+-			return -EINVAL;
+-	}
++	if (!airoha_qdma_is_lro_queue(q))
++		return 0;
++
++	msg2 = le32_to_cpu(READ_ONCE(desc->msg2));
++	agg_count = FIELD_GET(QDMA_ETH_RXMSG_AGG_COUNT_MASK, msg2);
++	if (agg_count > AIROHA_RXQ_LRO_MAX_AGG_COUNT)
++		return -EINVAL;
+ 
+ 	if (likely(agg_count <= 1)) /* not LRO */
+ 		return 0;
+ 
+ 	ipv4 = FIELD_GET(QDMA_ETH_RXMSG_IP4_MASK, msg1);
+@@ -998,20 +999,24 @@
+ 		struct airoha_qdma_desc *desc = &q->desc[q->tail];
+ 		u32 hash, reason, msg0, msg1, desc_ctrl;
+ 		struct airoha_gdm_dev *dev = NULL;
+ 		struct net_device *netdev;
+ 		bool pon_control;
+-		int data_len, len;
++		int data_len, len, next;
+ 		struct page *page;
+ 
+ 		desc_ctrl = le32_to_cpu(READ_ONCE(desc->ctrl));
+ 		if (!(desc_ctrl & QDMA_DESC_DONE_MASK))
+ 			break;
+ 
+ 		dma_rmb();
+ 
+-		q->tail = (q->tail + 1) % q->ndesc;
++		next = q->tail + 1;
++		if (likely(next <= q->ndesc))
++			q->tail = next == q->ndesc ? 0 : next;
++		else
++			q->tail = next % q->ndesc;
+ 		q->queued--;
+ 
+ 		dma_sync_single_for_cpu(eth->dev, e->dma_addr, e->dma_len,
+ 					dir);
+ 
+@@ -1019,15 +1024,15 @@
+ 		len = FIELD_GET(QDMA_DESC_LEN_MASK, desc_ctrl);
+ 		data_len = q->skb ? AIROHA_RX_LEN(q->buf_size) : e->dma_len;
+ 		if (!len || data_len < len)
+ 			goto free_frag;
+ 
+-		dev = airoha_qdma_get_gdm_dev(eth, desc);
++		msg1 = le32_to_cpu(READ_ONCE(desc->msg1));
++		dev = airoha_qdma_get_gdm_dev(eth, msg1);
+ 		if (IS_ERR(dev))
+ 			goto free_frag;
+ 
+-		msg1 = le32_to_cpu(READ_ONCE(desc->msg1));
+ 		netdev = netdev_from_priv(dev);
+ 
+ 		msg0 = le32_to_cpu(READ_ONCE(desc->msg0));
+ 		pon_control = airoha_qdma_is_pon_control(dev, msg0);
+ 		if (test_bit(AIROHA_DEV_F_PON, &dev->flags)) {
+@@ -5377,15 +5382,13 @@
+ 	}
+ 
+ 	return 0;
+ }
+ 
+-static int airoha_en7581_get_dev_from_sport(struct airoha_qdma_desc *desc,
+-					    u16 *port, u16 *dev)
+-{
+-	u32 sport = FIELD_GET(QDMA_ETH_RXMSG_SPORT_MASK,
+-			      le32_to_cpu(READ_ONCE(desc->msg1)));
++static int airoha_en7581_get_dev_from_sport(u32 msg1, u16 *port, u16 *dev)
++{
++	u32 sport = FIELD_GET(QDMA_ETH_RXMSG_SPORT_MASK, msg1);
+ 
+ 	*dev = 0;
+ 	switch (sport) {
+ 	case 0x10 ... 0x14:
+ 		*port = 0; /* GDM1 */
+@@ -5458,15 +5461,13 @@
+ 	}
+ 
+ 	return 0;
+ }
+ 
+-static int airoha_an7583_get_dev_from_sport(struct airoha_qdma_desc *desc,
+-					    u16 *port, u16 *dev)
+-{
+-	u32 sport = FIELD_GET(QDMA_ETH_RXMSG_SPORT_MASK,
+-			      le32_to_cpu(READ_ONCE(desc->msg1)));
++static int airoha_an7583_get_dev_from_sport(u32 msg1, u16 *port, u16 *dev)
++{
++	u32 sport = FIELD_GET(QDMA_ETH_RXMSG_SPORT_MASK, msg1);
+ 
+ 	*dev = 0;
+ 	switch (sport) {
+ 	case 0x10 ... 0x14:
+ 		*port = 0; /* GDM1 */
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.h b/drivers/net/ethernet/airoha/airoha_eth.h
+--- a/drivers/net/ethernet/airoha/airoha_eth.h
++++ b/drivers/net/ethernet/airoha/airoha_eth.h
+@@ -762,12 +762,11 @@
+ 	int num_xsi_rsts;
+ 	int num_ppe;
+ 	struct {
+ 		int (*get_sport)(struct airoha_gdm_port *port, int nbq);
+ 		u32 (*get_vip_port)(struct airoha_gdm_port *port, int nbq);
+-		int (*get_dev_from_sport)(struct airoha_qdma_desc *desc,
+-					  u16 *port, u16 *dev);
++		int (*get_dev_from_sport)(u32 msg1, u16 *port, u16 *dev);
+ 	} ops;
+ };
+ 
+ struct airoha_eth {
+ 	struct device *dev;

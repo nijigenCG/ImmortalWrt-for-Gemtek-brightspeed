@@ -1,0 +1,53 @@
+Subject: net: airoha: 使 NPU debugfs 条目随设备生命周期清理
+
+NPU 探测创建 debugfs 目录与 info 文件，但驱动解绑时未移除。
+在发布 info 文件前注册托管清理动作，使 debugfs 在此前分配的托管
+资源释放前移除。
+
+原文件、内容与权限不变。debugfs 与清理注册仍是可选操作；
+清理注册失败时立即移除目录，不使 NPU 探测失败。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_npu.c b/drivers/net/ethernet/airoha/airoha_npu.c
+--- a/drivers/net/ethernet/airoha/airoha_npu.c
++++ b/drivers/net/ethernet/airoha/airoha_npu.c
+@@ -772,8 +772,27 @@
+ 	.llseek = seq_lseek,
+ 	.release = single_release,
+ };
+ 
++static void airoha_npu_debugfs_remove(void *data)
++{
++	debugfs_remove(data);
++}
++
++static void airoha_npu_debugfs_init(struct airoha_npu *npu)
++{
++	struct dentry *root;
++
++	root = debugfs_create_dir("airoha_npu", NULL);
++	if (IS_ERR(root))
++		return;
++
++	if (devm_add_action_or_reset(npu->dev, airoha_npu_debugfs_remove, root))
++		return;
++
++	debugfs_create_file("info", 0444, root, npu, &airoha_npu_debugfs_fops);
++}
++
+ static int airoha_npu_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct airoha_npu *npu;
+@@ -905,11 +924,9 @@
+ 		dev_info(dev, "NPU fw version: %0d.%d\n",
+ 			 (val >> 16) & 0xffff, val & 0xffff);
+ 	}
+ 
+-	debugfs_create_file("info", 0444,
+-			    debugfs_create_dir("airoha_npu", NULL),
+-			    npu, &airoha_npu_debugfs_fops);
++	airoha_npu_debugfs_init(npu);
+ 
+ 	platform_set_drvdata(pdev, npu);
+ 
+ 	return 0;

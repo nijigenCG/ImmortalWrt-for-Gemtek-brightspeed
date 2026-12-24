@@ -1,0 +1,23 @@
+Subject: net: airoha: 简化已归一化的发送完成索引回绕
+
+消费发送完成描述符前已归一化硬件 head。队列长度在注册 NAPI 前设置，
+并在环的生命周期内保持固定。推进限定范围内的索引，到末尾时回零，
+避免每个已消费槽重新做除法。保留初始归一化、空槽判断、BQL 和 IRQ 写入。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -1408,11 +1408,12 @@
+ 
+ 		if (val == 0xff)
+ 			break;
+ 
+ 		irq_q->q[head] = 0xff; /* mark as done */
+-		head = (head + 1) % irq_q->size;
++		if (++head == irq_q->size)
++			head = 0;
+ 		irq_queued--;
+ 		done++;
+ 
+ 		qid = FIELD_GET(IRQ_RING_IDX_MASK, val);
+ 		if (qid >= ARRAY_SIZE(qdma->q_tx))
