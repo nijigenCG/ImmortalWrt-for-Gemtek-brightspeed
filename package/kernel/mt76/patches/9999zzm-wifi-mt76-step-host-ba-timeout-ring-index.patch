@@ -1,0 +1,18 @@
+mt76: 软件重排超时扫描按环长递增槽号
+
+扫描槽号由原余数计算限定在环内。
+正环长固定，步进到末尾则回零。
+保留初始余数、序号、时限、锁及原释放顺序。
+
+diff --git a/agg-rx.c b/agg-rx.c
+--- a/agg-rx.c
++++ b/agg-rx.c
+@@ -79,7 +79,7 @@
+ 
+ 	for (idx = (tid->head + 1) % tid->size;
+ 	     idx != start && nframes;
+-	     idx = (idx + 1) % tid->size) {
++	     idx = (idx + 1 == tid->size) ? 0 : idx + 1) {
+ 		skb = tid->reorder_buf[idx];
+ 		if (!skb)
+ 			continue;
