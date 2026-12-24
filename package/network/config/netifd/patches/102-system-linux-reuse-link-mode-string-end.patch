@@ -1,0 +1,21 @@
+Subject: [PATCH] system-linux: 复用链路模式字符串的末尾位置
+
+保留原字符串分配长度、失败返回和完整模式名称，复制后直接
+在字符串末尾追加半双工或全双工后缀，避免再次查找字符串末尾。
+
+--- a/system-linux.c
++++ b/system-linux.c
+@@ -3724,11 +3724,8 @@
+ 	if (!buf)
+ 		return;
+ 
+-	strcpy(buf, ethtool_modes[i].name);
+-	if (half)
+-		strcat(buf, "-H");
+-	else
+-		strcat(buf, "-F");
++	buf = stpcpy(buf, ethtool_modes[i].name);
++	strcpy(buf, half ? "-H" : "-F");
+ 
+ 	blobmsg_add_string_buffer(b);
+ }
