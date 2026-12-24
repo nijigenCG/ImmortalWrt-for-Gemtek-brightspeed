@@ -1,0 +1,16 @@
+Subject: wifi: mt76: 复用 NPU RX 补槽描述符地址
+
+成功分配缓冲区后复用同一 RX 描述符地址。
+原初始化、映射、环游标与发布顺序保持不变。
+
+diff --git a/npu.c b/npu.c
+--- a/npu.c
++++ b/npu.c
+@@ -35,4 +35,5 @@
+ 
+-		memset(&desc[q->head], 0, sizeof(*desc));
+-		desc[q->head].addr = e->dma_addr[0];
++		desc = &desc[q->head];
++		memset(desc, 0, sizeof(*desc));
++		desc->addr = e->dma_addr[0];
+ 
