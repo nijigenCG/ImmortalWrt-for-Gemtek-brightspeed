@@ -1,0 +1,38 @@
+Subject: net: airoha: 在发布 GDM 端口前保存固定 FE 端口号
+
+端口编号在合法范围检查后唯一设置。
+在原发布前计算固定的发送 FE 端口号。
+保持原映射、所有动态参数与硬件读写。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -3029,8 +3029,7 @@
+ {
+ 	struct airoha_gdm_port *port = dev->port;
+ 
+-	return port->id == AIROHA_GDM4_IDX ? FE_PSE_PORT_GDM4
+-					   : port->id;
++	return port->fe_port;
+ }
+ 
+ static netdev_features_t airoha_dev_fix_features(struct net_device *netdev,
+@@ -4976,6 +4975,7 @@
+ 		return -ENOMEM;
+ 
+ 	port->id = id;
++	port->fe_port = id == AIROHA_GDM4_IDX ? FE_PSE_PORT_GDM4 : id;
+ 	spin_lock_init(&port->lock);
+ 	mutex_init(&port->link_lock);
+ 	eth->ports[p] = port;
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.h b/drivers/net/ethernet/airoha/airoha_eth.h
+--- a/drivers/net/ethernet/airoha/airoha_eth.h
++++ b/drivers/net/ethernet/airoha/airoha_eth.h
+@@ -727,6 +727,7 @@
+ 
+ 	/* protect concurrent hw_stats and frag register accesses */
+ 	spinlock_t lock;
++	int fe_port;
+ 	/* protect concurrent GDM4 register access */
+ 	struct mutex link_lock;
+ 
