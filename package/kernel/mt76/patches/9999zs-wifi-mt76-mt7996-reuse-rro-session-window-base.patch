@@ -1,0 +1,82 @@
+Subject: wifi: mt76: mt7996: 复用 RRO 会话窗口地址
+
+主机 RRO 路径先确定会话窗口和原索引边界。
+每个元素仍按原顺序读取、设置签名并写回。
+NPU 分支、失败跳转和 MCU 重置请求保持不变。
+
+diff --git a/mt7996/init.c b/mt7996/init.c
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -1143,9 +1143,34 @@
+ 			   dev->wed_rro.session.phy_addr);
+ }
+ 
++static noinline bool
++mt7996_wed_rro_invalidate_window(struct mt7996_dev *dev, u16 id)
++{
++	u32 val = FIELD_PREP(WED_RRO_ADDR_SIGNATURE_MASK, 0xff);
++	struct mt7996_wed_rro_addr *addr;
++	int i;
++
++	if (id == MT7996_RRO_MAX_SESSION) {
++		addr = dev->wed_rro.session.ptr;
++	} else {
++		u32 idx = id / MT7996_RRO_BA_BITMAP_SESSION_SIZE;
++
++		if (idx >= ARRAY_SIZE(dev->wed_rro.addr_elem))
++			return false;
++
++		addr = dev->wed_rro.addr_elem[idx].ptr;
++		addr += (id % MT7996_RRO_BA_BITMAP_SESSION_SIZE) *
++			MT7996_RRO_WINDOW_MAX_LEN;
++	}
++
++	for (i = 0; i < MT7996_RRO_WINDOW_MAX_LEN; i++)
++		addr[i].data |= cpu_to_le32(val);
++
++	return true;
++}
++
+ static void mt7996_wed_rro_work(struct work_struct *work)
+ {
+-	u32 val = FIELD_PREP(WED_RRO_ADDR_SIGNATURE_MASK, 0xff);
+ 	struct mt7996_dev *dev;
+ 	LIST_HEAD(list);
+ 
+@@ -1158,7 +1183,6 @@
+ 
+ 	while (!list_empty(&list)) {
+ 		struct mt7996_wed_rro_session_id *e;
+-		int i;
+ 
+ 		e = list_first_entry(&list, struct mt7996_wed_rro_session_id,
+ 				     list);
+@@ -1171,26 +1195,8 @@
+ 			goto reset_session;
+ 		}
+ 
+-		for (i = 0; i < MT7996_RRO_WINDOW_MAX_LEN; i++) {
+-			void *ptr = dev->wed_rro.session.ptr;
+-			struct mt7996_wed_rro_addr *elem;
+-			u32 idx, elem_id = i;
+-
+-			if (e->id == MT7996_RRO_MAX_SESSION)
+-				goto reset;
+-
+-			idx = e->id / MT7996_RRO_BA_BITMAP_SESSION_SIZE;
+-			if (idx >= ARRAY_SIZE(dev->wed_rro.addr_elem))
+-				goto out;
+-
+-			ptr = dev->wed_rro.addr_elem[idx].ptr;
+-			elem_id +=
+-				(e->id % MT7996_RRO_BA_BITMAP_SESSION_SIZE) *
+-				MT7996_RRO_WINDOW_MAX_LEN;
+-reset:
+-			elem = ptr + elem_id * sizeof(*elem);
+-			elem->data |= cpu_to_le32(val);
+-		}
++		if (!mt7996_wed_rro_invalidate_window(dev, e->id))
++			goto out;
+ reset_session:
+ 		mt7996_mcu_wed_rro_reset_sessions(dev, e->id);
+ out:

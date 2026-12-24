@@ -1,0 +1,18 @@
+Subject: wifi: mt76: mt7996: 延后 RRO 页哈希取余
+
+每字节加权求和后只执行原最终取余。
+最多八字节的加权和不超过 2404，不会溢出。
+保持原桶选择、锁、页映射和释放行为。
+
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -1891,7 +1891,7 @@
+ 	int i = 0;
+ 
+ 	while (dma_addr) {
+-		val += (u32)((dma_addr & 0xff) + i) % MT7996_RRO_MSDU_PG_HASH_SIZE;
++		val += (u32)((dma_addr & 0xff) + i);
+ 		dma_addr >>= 8;
+ 		i += 13;
+ 	}

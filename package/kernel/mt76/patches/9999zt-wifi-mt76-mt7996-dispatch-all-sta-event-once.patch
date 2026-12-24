@@ -1,0 +1,110 @@
+Subject: wifi: mt76: mt7996: 按 MCU 全站事件类型一次分派
+
+保持原事件类型、长度检查和可处理条数。
+同次接收事件仅按原类型选择一次记录循环。
+逐条查找 WCID、计数写入和错误处理不变。
+
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -773,7 +773,7 @@
+ {
+ 	struct mt7996_mcu_all_sta_info_event *res;
+ 	u32 elem_size;
+-	u16 sta_num;
++	u16 sta_num, tag;
+ 	u16 i;
+ 
+ 	if (skb->len < sizeof(struct mt7996_mcu_rxd))
+@@ -786,7 +786,8 @@
+ 		return;
+ 
+ 	sta_num = le16_to_cpu(res->sta_num);
+-	switch (le16_to_cpu(res->tag)) {
++	tag = le16_to_cpu(res->tag);
++	switch (tag) {
+ 	case UNI_ALL_STA_TXRX_RATE:
+ 		elem_size = sizeof(res->rate[0]);
+ 		break;
+@@ -805,30 +806,35 @@
+ 	if (sta_num > (skb->len - sizeof(*res)) / elem_size)
+ 		sta_num = (skb->len - sizeof(*res)) / elem_size;
+ 
+-	for (i = 0; i < sta_num; i++) {
+-		struct all_sta_adm_stat *adm;
+-		u8 ac;
+-		u16 wlan_idx;
+-		struct mt76_wcid *wcid;
+-
+-		switch (le16_to_cpu(res->tag)) {
+-		case UNI_ALL_STA_TXRX_RATE:
++	switch (tag) {
++	case UNI_ALL_STA_TXRX_RATE:
++		for (i = 0; i < sta_num; i++) {
++			struct mt76_wcid *wcid;
++			u16 wlan_idx;
++
+ 			wlan_idx = le16_to_cpu(res->rate[i].wlan_idx);
+ 			wcid = mt76_wcid_ptr(dev, wlan_idx);
+ 
+ 			if (!wcid)
+-				break;
++				continue;
+ 
+ 			if (mt7996_mcu_update_tx_gi(&wcid->rate, &res->rate[i]))
+ 				dev_err(dev->mt76.dev, "Failed to update TX GI\n");
+-			break;
+-		case UNI_ALL_STA_TXRX_ADM_STAT:
++		}
++		break;
++	case UNI_ALL_STA_TXRX_ADM_STAT:
++		for (i = 0; i < sta_num; i++) {
++			struct all_sta_adm_stat *adm;
++			struct mt76_wcid *wcid;
++			u16 wlan_idx;
++			u8 ac;
++
+ 			adm = (void *)res->adm_stat + i * elem_size;
+ 			wlan_idx = le16_to_cpu(adm->wlan_idx);
+ 			wcid = mt76_wcid_ptr(dev, wlan_idx);
+ 
+ 			if (!wcid)
+-				break;
++				continue;
+ 
+ 			for (ac = 0; ac < IEEE80211_NUM_ACS; ac++) {
+ 				wcid->stats.tx_bytes +=
+@@ -836,22 +842,27 @@
+ 				wcid->stats.rx_bytes +=
+ 					le32_to_cpu(adm->rx_bytes[ac]);
+ 			}
+-			break;
+-		case UNI_ALL_STA_TXRX_MSDU_COUNT:
++		}
++		break;
++	case UNI_ALL_STA_TXRX_MSDU_COUNT:
++		for (i = 0; i < sta_num; i++) {
++			struct mt76_wcid *wcid;
++			u16 wlan_idx;
++
+ 			wlan_idx = le16_to_cpu(res->msdu_cnt[i].wlan_idx);
+ 			wcid = mt76_wcid_ptr(dev, wlan_idx);
+ 
+ 			if (!wcid)
+-				break;
++				continue;
+ 
+ 			wcid->stats.tx_packets +=
+ 				le32_to_cpu(res->msdu_cnt[i].tx_msdu_cnt);
+ 			wcid->stats.rx_packets +=
+ 				le32_to_cpu(res->msdu_cnt[i].rx_msdu_cnt);
+-			break;
+-		default:
+-			break;
+ 		}
++		break;
++	default:
++		break;
+ 	}
+ }
+ 

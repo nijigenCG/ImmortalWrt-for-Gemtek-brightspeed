@@ -1,0 +1,27 @@
+Subject: wifi: mt76: mt7996: 去除 RRO 重复清零
+
+一致性 DMA 缓冲分配成功后已有清零保证。
+删除地址元素和 MSDU 页的两处重复清零。
+原始分配、签名初始化和地址发布保持不变。
+
+diff --git a/mt7996/init.c b/mt7996/init.c
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -999,8 +999,6 @@
+ 			return -ENOMEM;
+ 
+ 		dev->wed_rro.addr_elem[i].ptr = ptr;
+-		memset(dev->wed_rro.addr_elem[i].ptr, 0,
+-		       MT7996_RRO_WINDOW_MAX_SIZE * sizeof(*addr));
+ 
+ 		addr = dev->wed_rro.addr_elem[i].ptr;
+ 		for (j = 0; j < MT7996_RRO_WINDOW_MAX_SIZE; j++) {
+@@ -1035,8 +1033,6 @@
+ 
+ 		dev->wed_rro.msdu_pg[i].ptr = ptr;
+ 
+-		memset(dev->wed_rro.msdu_pg[i].ptr, 0,
+-		       MT7996_RRO_MSDU_PG_SIZE_PER_CR);
+ 	}
+ 
+ 	if (!mtk_wed_device_active(&dev->mt76.mmio.wed) &&
