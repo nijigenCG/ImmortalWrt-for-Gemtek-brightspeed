@@ -1,0 +1,22 @@
+Subject: [PATCH] system-linux: 检查可选速率字段的字符串分配结果
+
+分配速度文本失败时不使用空指针，也不提交未准备的字符串。
+保留成功时的原格式、长度和其它状态字段处理，不改变链路协商。
+
+--- a/system-linux.c
++++ b/system-linux.c
+@@ -3885,9 +3885,11 @@
+ 	    (ecmd.req.speed != (__u32)SPEED_UNKNOWN) &&
+ 	    (ecmd.req.speed != 0)) {
+ 		s = blobmsg_alloc_string_buffer(b, "speed", 10);
+-		snprintf(s, 8, "%d%c", ecmd.req.speed,
+-			ecmd.req.duplex == DUPLEX_HALF ? 'H' : 'F');
+-		blobmsg_add_string_buffer(b);
++		if (s) {
++			snprintf(s, 8, "%d%c", ecmd.req.speed,
++				 ecmd.req.duplex == DUPLEX_HALF ? 'H' : 'F');
++			blobmsg_add_string_buffer(b);
++		}
+ 	}
+ 	blobmsg_add_u8(b, "autoneg", !!ecmd.req.autoneg);
+ 
