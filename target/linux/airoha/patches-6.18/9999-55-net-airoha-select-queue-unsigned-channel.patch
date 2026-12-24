@@ -1,0 +1,21 @@
+Subject: net: airoha: 使用无符号类型计算合法发送队列通道
+
+普通端口通道来自经检查的端口编号，
+DSA 来自 u16 队列映射。
+这两个来源都非负；仅局部通道使用无符号类型，
+让编译器省去有符号余数修正。保留原余数公式、
+优先级及队列上限回退。无硬件配置改变。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -2967,7 +2967,8 @@
+ {
+ 	struct airoha_gdm_dev *dev = netdev_priv(netdev);
+ 	struct airoha_gdm_port *port = dev->port;
+-	int queue, channel;
++	unsigned int channel;
++	int queue;
+ 
+ 	/* For dsa device select QoS channel according to the dsa user port
+ 	 * index, rely on port id otherwise. Select QoS queue based on the
