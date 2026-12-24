@@ -1,0 +1,23 @@
+net: airoha: 去掉 PPE 流量统计私有快照的重复清零
+
+统计代码只在完整读取表项成功后使用局部快照。
+原完整拷贝已覆盖整个 80 字节对象；
+提前退出不读该对象。
+删除进入锁前的冗余初始清零，保留原完整拷贝、比较、
+统计结果初始化、共享表项读取与锁。
+
+这只减少统计查询中的 CPU 工作，不改变正常转发。
+
+---
+diff --git a/drivers/net/ethernet/airoha/airoha_ppe.c b/drivers/net/ethernet/airoha/airoha_ppe.c
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -1841,7 +1841,7 @@
+ static void airoha_ppe_foe_flow_entry_update(struct airoha_ppe *ppe,
+ 					     struct airoha_flow_table_entry *e)
+ {
+-	struct airoha_foe_entry *hwe_p, hwe = {};
++	struct airoha_foe_entry *hwe_p, hwe;
+ 
+ 	spin_lock_bh(&ppe_lock);
+ 
