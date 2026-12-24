@@ -1,0 +1,36 @@
+Subject: wifi: mt76: mt7996: 保留本次探测的 HIF 识别号
+
+通过原 hif_lock 分配现有识别计数器的值。
+寻址和匹配都使用本次探测自己的编号。
+保持原宽度、递增时点、设备查询及硬件格式。
+
+diff --git a/mt7996/pci.c b/mt7996/pci.c
+--- a/mt7996/pci.c
++++ b/mt7996/pci.c
+@@ -64,8 +64,11 @@
+ static struct mt7996_hif *mt7996_pci_init_hif2(struct pci_dev *pdev)
+ {
+ 	struct pci_dev *tmp_pdev;
+-
+-	hif_idx++;
++	u32 idx;
++
++	spin_lock_bh(&hif_lock);
++	idx = ++hif_idx;
++	spin_unlock_bh(&hif_lock);
+ 
+ 	tmp_pdev = pci_get_device(PCI_VENDOR_ID_MEDIATEK, MT7996_DEVICE_ID_2, NULL);
+ 	if (!tmp_pdev)
+@@ -76,10 +79,10 @@
+ 		return NULL;
+ 	pci_dev_put(tmp_pdev);
+ 
+-	writel(hif_idx | MT_PCIE_RECOG_ID_SEM,
++	writel(idx | MT_PCIE_RECOG_ID_SEM,
+ 	       pcim_iomap_table(pdev)[0] + MT_PCIE_RECOG_ID);
+ 
+-	return mt7996_pci_get_hif2(hif_idx);
++	return mt7996_pci_get_hif2(idx);
+ }
+ 
+ static int mt7996_pci_hif2_probe(struct pci_dev *pdev)
