@@ -1,0 +1,24 @@
+主题：复用关联站点接口名称的当前查询长度
+
+目录枚举期间接口名称由调用者保持，保存其长度供原名称和 .sta
+后缀比较使用。保持原目录顺序、站点请求、噪声查询与输出。
+
+--- a/iwinfo_nl80211.c
++++ b/iwinfo_nl80211.c
+@@ -2590,11 +2590,13 @@
+ 
+ 	if ((d = opendir("/sys/class/net")) != NULL)
+ 	{
++		size_t ifname_len = strlen(ifname);
++
+ 		while ((de = readdir(d)) != NULL)
+ 		{
+-			if (!strncmp(de->d_name, ifname, strlen(ifname)) &&
+-			    (!de->d_name[strlen(ifname)] ||
+-			     !strncmp(&de->d_name[strlen(ifname)], ".sta", 4)))
++			if (!strncmp(de->d_name, ifname, ifname_len) &&
++			    (!de->d_name[ifname_len] ||
++			     !strncmp(&de->d_name[ifname_len], ".sta", 4)))
+ 			{
+ 				nl80211_request(de->d_name, NL80211_CMD_GET_STATION,
+ 				                NLM_F_DUMP, nl80211_get_assoclist_cb, &arr);
