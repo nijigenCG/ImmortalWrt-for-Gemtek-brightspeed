@@ -9,6 +9,7 @@
 const callLuciWirelessDevices = rpc.declare({
 	object: 'luci-rpc',
 	method: 'getWirelessDevices',
+	params: [ 'omit_iwinfo' ],
 	expect: { '': {} }
 });
 
@@ -419,7 +420,7 @@ return view.extend({
 		return Promise.all([
 			uci.load('wireless'),
 			uci.load('network'),
-			L.resolveDefault(this.callLuciWirelessDevices(), {})
+			L.resolveDefault(this.callLuciWirelessDevices(true), {})
 		]);
 	},
 
@@ -652,7 +653,7 @@ return view.extend({
 		o.modalonly = true;
 
 		refreshRuntime = function(nodes) {
-			return L.resolveDefault(callLuciWirelessDevices(), {}).then(function(status) {
+			return L.resolveDefault(callLuciWirelessDevices(true), {}).then(function(status) {
 				let nextRuntime = flattenWirelessStatus(status);
 				return enrichRuntimeStations(nextRuntime).then(function(nextRuntime) {
 					let nextSummary = collectSummary(nextRuntime, radios);
