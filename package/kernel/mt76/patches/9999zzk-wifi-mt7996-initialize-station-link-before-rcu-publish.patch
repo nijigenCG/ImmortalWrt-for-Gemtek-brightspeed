@@ -1,0 +1,26 @@
+mt7996: 完成 WCID 初始化后再发布新链路
+
+新链路由两处 RCU 指针提供给异步读者。
+先完成原 airtime 和 WCID 内部初始化，
+再按原顺序发布两处指针。
+原资源分配、旧链路及失败回退均保持。
+
+diff --git a/mt7996/main.c b/mt7996/main.c
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -1382,12 +1382,11 @@
+ 	ewma_avg_signal_init(&msta_link->avg_ack_signal);
+ 	ewma_signal_init(&msta_link->wcid.rssi);
+ 
++	memset(msta_link->airtime_ac, 0, sizeof(msta_link->airtime_ac));
++	mt76_wcid_init(&msta_link->wcid, phy->mt76->band_idx);
++
+ 	rcu_assign_pointer(msta->link[link_id], msta_link);
+-
+-	memset(msta_link->airtime_ac, 0, sizeof(msta_link->airtime_ac));
+-
+ 	rcu_assign_pointer(dev->mt76.wcid[idx], &msta_link->wcid);
+-	mt76_wcid_init(&msta_link->wcid, phy->mt76->band_idx);
+ 
+ 	return 0;
+ }
