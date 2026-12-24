@@ -1,0 +1,38 @@
+主题：复用 PPE 计数的同一次 JSON 解析
+
+完整表可能包含很多条目。常见非负整数字段在一次 jsonfilter 中取出，
+仅解析一次同一份 JSON，不执行输出里的任何字符。其它格式或查询
+失败仍走原有两个独立提取；保留原数字校验和计数文件写入流程。
+
+diff --git a/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu b/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
+--- a/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
++++ b/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
+@@ -522,9 +522,25 @@
+ # the hot path. Never called for the "PPE unavailable" fallbacks, so an
+ # unreadable debugfs cannot publish a fake 0.
+ _airoha_ppe_publish_counts() {
+-	local total bound tmp
+-	total=$(printf '%s' "$1" | jsonfilter -e '@.total' 2>/dev/null)
+-	bound=$(printf '%s' "$1" | jsonfilter -e '@.bound' 2>/dev/null)
++	local total="" bound="" tmp counts nl='
++'
++
++	# 常见整数字段只解析一次完整 JSON；非预期格式保留原取值路径。
++	counts=$(printf '%s' "$1" | jsonfilter -t '@.total' -t '@.bound' \
++		-e '@.total' -e '@.bound' 2>/dev/null) || counts=""
++	case "$counts" in
++		"int${nl}int${nl}"*"${nl}"*)
++			counts=${counts#"int${nl}int${nl}"}
++			total=${counts%%"$nl"*}
++			bound=${counts#*"$nl"}
++			;;
++	esac
++	case "$total" in ''|*[!0-9]*) total="" ;; esac
++	case "$bound" in ''|*[!0-9]*) total="" ;; esac
++	if [ -z "$total" ]; then
++		total=$(printf '%s' "$1" | jsonfilter -e '@.total' 2>/dev/null)
++		bound=$(printf '%s' "$1" | jsonfilter -e '@.bound' 2>/dev/null)
++	fi
+ 	case "$total" in ''|*[!0-9]*) return 0 ;; esac
+ 	case "$bound" in ''|*[!0-9]*) bound=0 ;; esac
+ 	tmp=$(mktemp /tmp/luci-airoha-npu.ppe.counts.XXXXXX 2>/dev/null) || return 0
