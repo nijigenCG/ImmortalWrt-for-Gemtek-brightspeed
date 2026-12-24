@@ -227,7 +227,7 @@ function entry_shares(entry, ctx)
 
 // A stale entry keeps its address for its name. A new name takes it only
 // when the range is full; a request that names the address always does.
-function macaddr_holder(ctx, macaddr)
+function macaddr_holder(ctx, macaddr, skip_group)
 {
 	let share = entries[ctx.share_key];
 	let has_entry;
@@ -235,7 +235,9 @@ function macaddr_holder(ctx, macaddr)
 	for (let key, entry in entries) {
 		if (entry.phy != ctx.phy || entry.macaddr != macaddr)
 			continue;
-		if (ctx.skip[key]) {
+		if (ctx.skip[key] ||
+		    (skip_group && entry.owner == skip_group.owner &&
+		     entry.group == skip_group.group)) {
 			has_entry = true;
 			continue;
 		}
@@ -402,13 +404,10 @@ function sync_value_apply(args, name, val, prev, options, taken)
 		yield: true,
 	};
 
-	for (let cur_key, entry in entries)
-		if (entry.owner == args.owner && entry.group == args.group)
-			ctx.skip[cur_key] = true;
 	if (share_key)
 		ctx.skip[share_key] = true;
 
-	if (macaddr_holder(ctx, macaddr))
+	if (macaddr_holder(ctx, macaddr, args))
 		return null;
 
 	if (val.from == null && base?.macaddr != macaddr)
