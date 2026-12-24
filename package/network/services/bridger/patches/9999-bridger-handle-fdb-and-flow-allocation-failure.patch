@@ -1,0 +1,49 @@
+Subject: 修正桥接加速服务的表项分配失败处理
+
+FDB 或候选流的新建分配失败时，只放弃当次尚未建立的记录。
+现有记录、老化、转发资格检查和 BPF 操作保持原行为。
+FDB 的两个调用者均处理空返回，避免继续访问未分配对象。
+不修改设备、VLAN 初始化或其他分配路径。
+
+--- a/fdb.c
++++ b/fdb.c
+@@ -46,6 +46,8 @@
+ 	  key->vlan, format_macaddr(key->addr), dev ? dev->ifname : "(none)");
+ 
+ 	f = calloc(1, sizeof(*f));
++	if (!f)
++		return NULL;
+ 	f->delete_timer.cb = fdb_delete_timer_cb;
+ 	f->br = br;
+ 	memcpy(&f->key, key, sizeof(*key));
+--- a/flow.c
++++ b/flow.c
+@@ -126,6 +126,8 @@
+ 	if (dev->redirect_dev) {
+ 		if (!fdb_in) {
+ 			fdb_in = fdb_create(br, &fkey, dev);
++			if (!fdb_in)
++				return;
+ 			fdb_in->ndm_state = NUD_REACHABLE;
+ 		}
+ 
+@@ -209,6 +211,8 @@
+ 		__bridger_flow_delete(flow);
+ 	} else {
+ 		flow = calloc(1, sizeof(*flow));
++		if (!flow)
++			return;
+ 		flow->node.key = &flow->key;
+ 		flow->sort_node.key = &flow->avg_packets;
+ 		memcpy(&flow->key, key, sizeof(flow->key));
+--- a/nl.c
++++ b/nl.c
+@@ -400,6 +400,8 @@
+ 		return;
+ 
+ 	f = fdb_create(br, &key, dev);
++	if (!f)
++		return;
+ 	f->ndm_state = r->ndm_state;
+ 	f->is_local = (r->ndm_state == NUD_PERMANENT);
+ 	f->resync_seen = true;
