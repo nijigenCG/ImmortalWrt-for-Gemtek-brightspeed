@@ -1,0 +1,31 @@
+Subject: wifi: mt76: mt7996: MCU 事件解析前保证线性数据
+
+MCU 消费者按总长度解析连续字段。
+入口先处理分片表示。
+短头和线性化失败走原释放。
+成功后重新取得数据指针。
+保持原消息类型和处理分流。
+不调整无线配置。
+
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -1113,12 +1113,15 @@
+ 
+ void mt7996_mcu_rx_event(struct mt7996_dev *dev, struct sk_buff *skb)
+ {
+-	struct mt7996_mcu_rxd *rxd = (struct mt7996_mcu_rxd *)skb->data;
+-
+-	if (skb->len < offsetofend(struct mt7996_mcu_rxd, ext_eid)) {
++	struct mt7996_mcu_rxd *rxd;
++
++	if (skb->len < offsetofend(struct mt7996_mcu_rxd, ext_eid) ||
++	    !pskb_may_pull(skb, skb->len)) {
+ 		dev_kfree_skb(skb);
+ 		return;
+ 	}
++
++	rxd = (struct mt7996_mcu_rxd *)skb->data;
+ 
+ 	if (rxd->option & MCU_UNI_CMD_UNSOLICITED_EVENT) {
+ 		mt7996_mcu_uni_rx_unsolicited_event(dev, skb);
