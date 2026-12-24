@@ -1,0 +1,57 @@
+Subject: 修正桥接加速服务设备与桥对象新建分配失败
+
+在向设备表发布新对象前完成所需的私有对象分配。
+若桥对象分配失败，仅释放尚未发布的新设备对象。
+保留原异型设备的完整撤除与正常事件更新，调用方在新建失败时放弃本次。
+不修改 VLAN、转发资格或 BPF 策略。
+
+--- a/device.c
++++ b/device.c
+@@ -206,6 +206,7 @@
+ struct device *device_create(int ifindex, enum device_type type, const char *name)
+ {
+ 	struct device *dev;
++	struct bridge *br = NULL;
+ 
+ 	dev = device_get(ifindex);
+ 	if (dev) {
+@@ -218,6 +219,17 @@
+ 
+ 	D("Create %s device %s, ifindex=%d\n", device_types[type], name, ifindex);
+ 	dev = calloc(1, sizeof(*dev));
++	if (!dev)
++		return NULL;
++
++	if (type == DEVICE_TYPE_BRIDGE) {
++		br = calloc(1, sizeof(*br));
++		if (!br) {
++			free(dev);
++			return NULL;
++		}
++	}
++
+ 	dev->type = type;
+ 	dev->port_forwarding = true;
+ 	dev->node.key = (void *)(uintptr_t)ifindex;
+@@ -227,9 +239,7 @@
+ 	if (!init_done)
+ 		dev->cleanup = true;
+ 
+-	if (type == DEVICE_TYPE_BRIDGE) {
+-		struct bridge *br = calloc(1, sizeof(*br));
+-
++	if (br) {
+ 		INIT_LIST_HEAD(&br->members);
+ 		fdb_init(br);
+ 		dev->br = br;
+--- a/nl.c
++++ b/nl.c
+@@ -201,6 +201,8 @@
+ 
+ 	if (ifi->ifi_family == AF_UNSPEC || tbi[IFLA_INFO_KIND]) {
+ 		dev = device_create(ifi->ifi_index, type, nla_data(tb[IFLA_IFNAME]));
++		if (!dev)
++			return;
+ 	} else {
+ 		dev = device_get(ifi->ifi_index);
+ 		if (!dev)
