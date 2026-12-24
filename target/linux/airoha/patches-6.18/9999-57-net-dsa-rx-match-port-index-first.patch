@@ -1,0 +1,18 @@
+Subject: net: dsa: 接收查找先比较端口编号
+
+在相同交换机的接收查找中，先排除端口编号不同的项。
+原列表遍历与交换机编号判断保持。
+用户端口判定及结果均保持。
+
+diff --git a/net/dsa/tag.h b/net/dsa/tag.h
+--- a/net/dsa/tag.h
++++ b/net/dsa/tag.h
+@@ -37,7 +37,7 @@
+ 	struct dsa_port *dp;
+ 
+ 	list_for_each_entry(dp, &dst->ports, list)
+-		if (dp->ds->index == device && dp->index == port &&
++		if (dp->index == port && dp->ds->index == device &&
+ 		    dp->type == DSA_PORT_TYPE_USER)
+ 			return dp->user;
+ 
