@@ -1,0 +1,61 @@
+Subject: wifi: mt76: mt7996：复用同次 MIB 回复的私有字段
+
+四个计数由当前调用持有的回复提供。
+在原长度判定之后只读取一次各字段，
+保留原请求、时间计算、累积写入及释放顺序。
+
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -5327,7 +5327,7 @@
+ 	struct mt7996_dev *dev = phy->dev;
+ 	struct mt7996_mcu_mib *res;
+ 	struct sk_buff *skb;
+-	u64 tx_time;
++	u64 tx_time, rx_time, obss_time, non_wifi_time;
+ 	int i, ret;
+ 
+ 	for (i = 0; i < IDX_NUM; i++) {
+@@ -5349,32 +5349,25 @@
+ 
+ 	res = (struct mt7996_mcu_mib *)(skb->data);
+ 
+-#define __res_u64(s) le64_to_cpu(res[s].data)
+-	tx_time = __res_u64(IDX_TX_TIME);
++	tx_time = le64_to_cpu(res[IDX_TX_TIME].data);
++	rx_time = le64_to_cpu(res[IDX_RX_TIME].data);
++	obss_time = le64_to_cpu(res[IDX_OBSS_AIRTIME].data);
++	non_wifi_time = le64_to_cpu(res[IDX_NON_WIFI_TIME].data);
+ 	if (chan_switch)
+ 		goto out;
+ 
+ 	tx_time = state_ts->cc_tx + max_t(s32, tx_time - state_ts->cc_tx, 0);
+ 
+ 	state->cc_tx += tx_time - state_ts->cc_tx;
+-	state->cc_bss_rx += __res_u64(IDX_RX_TIME) - state_ts->cc_bss_rx;
+-	state->cc_rx += __res_u64(IDX_RX_TIME) +
+-			__res_u64(IDX_OBSS_AIRTIME) -
+-			state_ts->cc_rx;
+-	state->cc_busy += tx_time +
+-			  __res_u64(IDX_RX_TIME) +
+-			  __res_u64(IDX_OBSS_AIRTIME) +
+-			  __res_u64(IDX_NON_WIFI_TIME) -
++	state->cc_bss_rx += rx_time - state_ts->cc_bss_rx;
++	state->cc_rx += rx_time + obss_time - state_ts->cc_rx;
++	state->cc_busy += tx_time + rx_time + obss_time + non_wifi_time -
+ 			  state_ts->cc_busy;
+ out:
+ 	state_ts->cc_tx = tx_time;
+-	state_ts->cc_bss_rx = __res_u64(IDX_RX_TIME);
+-	state_ts->cc_rx = __res_u64(IDX_RX_TIME) + __res_u64(IDX_OBSS_AIRTIME);
+-	state_ts->cc_busy = tx_time +
+-			    __res_u64(IDX_RX_TIME) +
+-			    __res_u64(IDX_OBSS_AIRTIME) +
+-			    __res_u64(IDX_NON_WIFI_TIME);
+-#undef __res_u64
++	state_ts->cc_bss_rx = rx_time;
++	state_ts->cc_rx = rx_time + obss_time;
++	state_ts->cc_busy = tx_time + rx_time + obss_time + non_wifi_time;
+ 
+ 	dev_kfree_skb(skb);
+ 
