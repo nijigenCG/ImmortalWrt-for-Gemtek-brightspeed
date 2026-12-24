@@ -1,0 +1,25 @@
+Subject: bridger: 直接格式化固定六字节MAC地址
+
+MAC日志始终使用六组两位小写十六进制字符。直接生成相同文本，
+避免通用格式化函数的重复处理，保留原静态结果和所有日志调用。
+
+--- a/main.c
++++ b/main.c
+@@ -70,9 +70,15 @@
+ const char *format_macaddr(const uint8_t *mac)
+ {
+ 	static char str[sizeof("ff:ff:ff:ff:ff:ff ")];
++	static const char hex[] = "0123456789abcdef";
++	uint8_t addr[] = { mac[0], mac[1], mac[2], mac[3], mac[4], mac[5] };
+ 
+-	snprintf(str, sizeof(str), "%02x:%02x:%02x:%02x:%02x:%02x",
+-	mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
++	for (size_t i = 0; i < sizeof(addr); i++) {
++		str[3 * i] = hex[addr[i] >> 4];
++		str[3 * i + 1] = hex[addr[i] & 0xf];
++		str[3 * i + 2] = ':';
++	}
++	str[17] = '\0';
+ 
+ 	return str;
+ }
