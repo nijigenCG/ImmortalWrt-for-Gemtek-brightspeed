@@ -1,0 +1,26 @@
+Subject: [PATCH] ucode: 检查子进程参数数组的分配结果
+
+子进程组装参数时，若指针数组或任一参数分配失败，
+沿用原参数无效时的退出状态127，不继续使用不完整参数。
+正常参数、父进程资源、回调和外部环境处理保持原样。
+
+--- a/ucode.c
++++ b/ucode.c
+@@ -300,6 +300,8 @@
+ 			return false;
+ 
+ 		dest[i] = strdup(ucv_string_get(str));
++		if (!dest[i])
++			return false;
+ 	}
+ 	dest[len] = NULL;
+ 
+@@ -361,7 +363,7 @@
+ 	}
+ 
+ 	argv = calloc(len + 1, sizeof(*argv));
+-	if (!fill_array(argv, arg, len))
++	if (!argv || !fill_array(argv, arg, len))
+ 		exit(127);
+ 
+ 	len = ucv_array_length(env);
