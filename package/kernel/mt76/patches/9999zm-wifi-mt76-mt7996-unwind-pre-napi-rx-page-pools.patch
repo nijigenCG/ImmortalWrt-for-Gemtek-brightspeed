@@ -1,0 +1,47 @@
+Subject: wifi: mt76: mt7996: 释放 NAPI 启动前未使用的 RX 页池
+
+原非 WED 队列初始化在 NAPI 和 RX 缓冲填充前失败时，释放已建立但未投入使用
+的 RX 页池，并将其指针置空。双 WED 活性门排除提前填充等不同所有权路径；
+成功分支及后来 NPU RX 初始化失败的原清理保持不变。
+
+diff --git a/mt7996/dma.c b/mt7996/dma.c
+--- a/mt7996/dma.c
++++ b/mt7996/dma.c
+@@ -661,7 +661,7 @@
+ 		mt7996_irq_enable(dev, MT_INT_RRO_RX_DONE);
+ }
+ 
+-int mt7996_dma_init(struct mt7996_dev *dev)
++static int mt7996_dma_init_queues(struct mt7996_dev *dev)
+ {
+ 	struct mtk_wed_device *wed = &dev->mt76.mmio.wed;
+ 	struct mtk_wed_device *wed_hif2 = &dev->mt76.mmio.wed_hif2;
+@@ -941,8 +941,27 @@
+ 	}
+ 
+ 	ret = mt76_init_queues(dev, mt76_dma_rx_poll);
+-	if (ret < 0)
++	return ret < 0 ? ret : 0;
++}
++
++int mt7996_dma_init(struct mt7996_dev *dev)
++{
++	int ret, i;
++
++	ret = mt7996_dma_init_queues(dev);
++	if (ret) {
++		/* 此失败路径上尚未启动 NAPI 或填充 RX 缓冲。 */
++		if (!mtk_wed_device_active(&dev->mt76.mmio.wed) &&
++		    !mtk_wed_device_active(&dev->mt76.mmio.wed_hif2)) {
++			for (i = 0; i < ARRAY_SIZE(dev->mt76.q_rx); i++) {
++				struct mt76_queue *q = &dev->mt76.q_rx[i];
++
++				page_pool_destroy(q->page_pool);
++				q->page_pool = NULL;
++			}
++		}
+ 		return ret;
++	}
+ 
+ 	netif_napi_add_tx(dev->mt76.tx_napi_dev, &dev->mt76.tx_napi,
+ 			  mt7996_poll_tx);

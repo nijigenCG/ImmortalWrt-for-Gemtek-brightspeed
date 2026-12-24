@@ -1,0 +1,67 @@
+Subject: wifi: mt76: 释放尚未发布的 DMA 队列分配
+
+当当前队列的描述符、软件条目或页池创建失败时，逆序释放已分配且尚未发布的
+本队列资源并清除对应字段。保留原错误码；不动已经完成的其他队列或
+NPU/WED 设置之后的清理路径，也不改变成功时的硬件发布。
+
+diff --git a/dma.c b/dma.c
+--- a/dma.c
++++ b/dma.c
+@@ -830,6 +830,7 @@
+ 		     int idx, int n_desc, int bufsize,
+ 		     u32 ring_base)
+ {
++	size_t desc_size;
+ 	int ret, size;
+ 
+ 	spin_lock_init(&q->lock);
+@@ -850,20 +851,25 @@
+ 	else
+ 		size = sizeof(struct mt76_desc);
+ 
+-	q->desc = dmam_alloc_coherent(dev->dma_dev, q->ndesc * size,
++	desc_size = q->ndesc * size;
++	q->desc = dmam_alloc_coherent(dev->dma_dev, desc_size,
+ 				      &q->desc_dma, GFP_KERNEL);
+-	if (!q->desc)
+-		return -ENOMEM;
++	if (!q->desc) {
++		ret = -ENOMEM;
++		goto clear_ndesc;
++	}
+ 
+ 	mt76_dma_queue_magic_cnt_init(dev, q);
+ 	size = q->ndesc * sizeof(*q->entry);
+ 	q->entry = devm_kzalloc(dev->dev, size, GFP_KERNEL);
+-	if (!q->entry)
+-		return -ENOMEM;
++	if (!q->entry) {
++		ret = -ENOMEM;
++		goto free_desc;
++	}
+ 
+ 	ret = mt76_create_page_pool(dev, q);
+ 	if (ret)
+-		return ret;
++		goto free_entry;
+ 
+ 	mt76_npu_queue_setup(dev, q);
+ 	ret = mt76_wed_dma_setup(dev, q, false);
+@@ -882,6 +888,17 @@
+ 	mt76_dma_queue_reset(dev, q, !mt76_queue_is_emi(q));
+ 
+ 	return 0;
++
++free_entry:
++	devm_kfree(dev->dev, q->entry);
++	q->entry = NULL;
++free_desc:
++	dmam_free_coherent(dev->dma_dev, desc_size, q->desc, q->desc_dma);
++	q->desc = NULL;
++clear_ndesc:
++	q->desc_dma = 0;
++	q->ndesc = 0;
++	return ret;
+ }
+ 
+ static void

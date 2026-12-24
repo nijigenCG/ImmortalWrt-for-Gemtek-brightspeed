@@ -1,0 +1,69 @@
+Subject: wifi: mt76: mt7996: 释放尚未发布的 NPU TXD 缓冲
+
+保留每组原来的三次 TXD 分配、尺寸和地址次序；在全部地址提交前的分配失败
+路径中逆序释放此前成功的缓冲并清除对应地址。NPU 已接收地址后的错误
+处理、硬件重置以及成功路径保持原样。
+
+diff --git a/mt7996/npu.c b/mt7996/npu.c
+--- a/mt7996/npu.c
++++ b/mt7996/npu.c
+@@ -559,6 +559,8 @@
+ 
+ int mt7996_npu_hw_init(struct mt7996_dev *dev)
+ {
++	void *buf[ARRAY_SIZE(dev->npu_txd_addr)];
++	size_t len[ARRAY_SIZE(dev->npu_txd_addr)];
+ 	int i, err;
+ 
+ 	BUILD_BUG_ON(ARRAY_SIZE(dev->npu_txd_addr) % 3);
+@@ -570,19 +572,21 @@
+ 						 : MT7996_NPU_RX_RING_SIZE / 2
+ 						 : MT7996_TX_RING_SIZE;
+ 
+-		if (!dmam_alloc_coherent(dev->mt76.dma_dev, 256 * size,
+-					 &dev->npu_txd_addr[i], GFP_KERNEL))
+-			return -ENOMEM;
+-
+-		if (!dmam_alloc_coherent(dev->mt76.dma_dev, 256 * size,
+-					 &dev->npu_txd_addr[i + 1],
+-					 GFP_KERNEL))
+-			return -ENOMEM;
+-
+-		if (!dmam_alloc_coherent(dev->mt76.dma_dev, 256 * 1024,
+-					 &dev->npu_txd_addr[i + 2],
+-					 GFP_KERNEL))
+-			return -ENOMEM;
++		int j;
++
++		for (j = 0; j < 3; j++) {
++			int idx = i + j;
++
++			len[idx] = 256 * (j == 2 ? 1024 : size);
++			buf[idx] = dmam_alloc_coherent(dev->mt76.dma_dev,
++						       len[idx],
++						       &dev->npu_txd_addr[idx],
++						       GFP_KERNEL);
++			if (!buf[idx]) {
++				i = idx;
++				goto free_buf;
++			}
++		}
+ 	}
+ 
+ 	mutex_lock(&dev->mt76.mutex);
+@@ -590,6 +594,15 @@
+ 	mutex_unlock(&dev->mt76.mutex);
+ 
+ 	return err;
++
++free_buf:
++	/* 这些地址尚未发送给 NPU。 */
++	while (i--) {
++		dmam_free_coherent(dev->mt76.dma_dev, len[i], buf[i],
++				   dev->npu_txd_addr[i]);
++		dev->npu_txd_addr[i] = 0;
++	}
++	return -ENOMEM;
+ }
+ 
+ int __mt7996_npu_hw_stop(struct mt7996_dev *dev)
