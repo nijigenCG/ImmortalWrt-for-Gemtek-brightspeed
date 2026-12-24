@@ -1,0 +1,22 @@
+Subject: PCI: mediatek-gen3: 逐次消费已采样的 MSI 最低有效位
+
+每次仍读取原 MSI 状态和使能，
+仅对已采样的非零位图按低位优先顺序派发。
+不改变实际读写寄存器、父中断或 INTx 处理。
+
+diff --git a/drivers/pci/controller/pcie-mediatek-gen3.c b/drivers/pci/controller/pcie-mediatek-gen3.c
+--- a/drivers/pci/controller/pcie-mediatek-gen3.c
++++ b/drivers/pci/controller/pcie-mediatek-gen3.c
+@@ -839,9 +839,11 @@
+ 		if (!msi_status)
+ 			break;
+ 
+-		for_each_set_bit(bit, &msi_status, PCIE_MSI_IRQS_PER_SET) {
++		while (msi_status) {
++			bit = __ffs(msi_status);
+ 			hwirq = bit + set_idx * PCIE_MSI_IRQS_PER_SET;
+ 			generic_handle_domain_irq(pcie->msi_bottom_domain, hwirq);
++			msi_status &= msi_status - 1;
+ 		}
+ 	} while (true);
+ }
