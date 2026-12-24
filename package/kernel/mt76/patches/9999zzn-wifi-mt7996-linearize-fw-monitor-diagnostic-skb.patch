@@ -1,0 +1,20 @@
+mt7996: 固件监视诊断接收前确保整个缓冲区连续
+
+接收分派先检查首字，诊断写入则读取全长。
+只为此诊断 skb 检查完整线性头，
+拉取失败仍执行原释放。
+保持原单槽入口、日志开关和其它接收分支。
+
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -1809,7 +1809,8 @@
+ 		dev_kfree_skb(skb);
+ 		break;
+ 	case PKT_TYPE_RX_FW_MONITOR:
+-		mt7996_debugfs_rx_fw_monitor(dev, skb->data, skb->len);
++		if (pskb_may_pull(skb, skb->len))
++			mt7996_debugfs_rx_fw_monitor(dev, skb->data, skb->len);
+ 		dev_kfree_skb(skb);
+ 		break;
+ 	case PKT_TYPE_NORMAL:
