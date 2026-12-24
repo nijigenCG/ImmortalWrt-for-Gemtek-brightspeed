@@ -1,0 +1,25 @@
+Subject: net: bridge: 本机发包先判定组地址
+
+广播地址属于组地址。
+普通单播无需先比较完整广播地址。
+先判断同一个目的地址的组地址位。
+保留原广播、组播、FDB和所有后续操作。
+
+diff --git a/net/bridge/br_device.c b/net/bridge/br_device.c
+--- a/net/bridge/br_device.c
++++ b/net/bridge/br_device.c
+@@ -88,9 +88,11 @@
+ 	}
+ 
+ 	dest = eth_hdr(skb)->h_dest;
+-	if (is_broadcast_ether_addr(dest)) {
+-		br_flood(br, skb, BR_PKT_BROADCAST, false, true, vid);
+-	} else if (is_multicast_ether_addr(dest)) {
++	if (is_multicast_ether_addr(dest)) {
++		if (is_broadcast_ether_addr(dest)) {
++			br_flood(br, skb, BR_PKT_BROADCAST, false, true, vid);
++			goto out;
++		}
+ 		if (unlikely(netpoll_tx_running(dev))) {
+ 			br_flood(br, skb, BR_PKT_MULTICAST, false, true, vid);
+ 			goto out;
