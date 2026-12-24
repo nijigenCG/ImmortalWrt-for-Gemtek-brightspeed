@@ -1,0 +1,31 @@
+net: airoha: 在 QDMA 接收队列清理时释放未拼完的 skb
+
+接收轮询跨描述符拼接报文时，
+将未完成的 skb 保留于 q->skb。
+已消费的描述符不再属于接收环，
+原清环逻辑不会释放这个 skb。
+
+最终清理接收队列时，
+在原 NAPI 拆除之后、页池销毁之前，
+用已有释放接口回收该 skb 并清空指针。
+保留正常收包、DMA、
+描述符处理及所有原有清理顺序，
+不改变转发或过滤规则。
+
+---
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -1258,6 +1258,12 @@
+ 	struct airoha_eth *eth = qdma->eth;
+ 	int qid = q - &qdma->q_rx[0];
+ 
++	/* 不完整的 skb 已脱离接收环，须在销毁页池前释放。 */
++	if (q->skb) {
++		dev_kfree_skb(q->skb);
++		q->skb = NULL;
++	}
++
+ 	while (q->queued) {
+ 		struct airoha_queue_entry *e = &q->entry[q->tail];
+ 		struct airoha_qdma_desc *desc = &q->desc[q->tail];
