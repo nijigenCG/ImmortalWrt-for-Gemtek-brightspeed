@@ -1,0 +1,16 @@
+Subject: wifi: mt76：无线硬件注册失败时释放主 PHY LED
+
+无线硬件注册前已成功的 LED classdev 由驱动独立拥有。
+仅在随后注册返回失败时调用原 LED 清理助手，
+保留原返回值。
+未注册的 LED 由原助手及 LED class 接口安全跳过，
+正常注册和其余原错误路径不变。
+
+diff --git a/mac80211.c b/mac80211.c
+--- a/mac80211.c
++++ b/mac80211.c
+@@ -851,2 +851,4 @@
+ 	ret = ieee80211_register_hw(hw);
++	if (ret && IS_ENABLED(CONFIG_MT76_LEDS))
++		mt76_led_cleanup(phy);
+ 	if (ret)
