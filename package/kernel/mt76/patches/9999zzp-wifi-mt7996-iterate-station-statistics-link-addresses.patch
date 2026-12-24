@@ -1,0 +1,32 @@
+Subject: wifi: mt76: mt7996：按地址迭代站点统计链接数组
+
+站点统计需保留对全部链接的原有 RCU 读取与统计累计，
+包括当前不活跃但尚未撤销的链接。
+仅将固定数组的索引推进改为指针推进，
+不改变读取对象、读取顺序与过滤，
+所有统计字段及速率策略保持原样。
+
+diff --git a/mt7996/main.c b/mt7996/main.c
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -2537,7 +2537,7 @@
+ 	struct mt7996_sta_link *msta_link;
+ 	u64 tx_bytes = 0, rx_bytes = 0;
+ 	struct rate_info *txrate;
+-	unsigned int link_id;
++	struct mt7996_sta_link __rcu **link;
+ 
+ 	rcu_read_lock();
+ 
+@@ -2562,8 +2562,9 @@
+ 		sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_BITRATE);
+ 	}
+ 
+-	for (link_id = 0; link_id < ARRAY_SIZE(msta->link); link_id++) {
+-		struct mt7996_sta_link *iter = mt7996_sta_link(msta, link_id);
++	for (link = msta->link; link != msta->link + ARRAY_SIZE(msta->link);
++	     link++) {
++		struct mt7996_sta_link *iter = rcu_dereference(*link);
+ 
+ 		if (!iter)
+ 			continue;
