@@ -1,0 +1,36 @@
+mt7996: 复用同次中断的 MCU 发送完成判定
+
+发送完成位映射只在 DMA 初始化时建立。
+本次本地判定可在原掩码更新后复用。
+不改变实时 IRQ 掩码、寄存器确认、
+队列遍历和 NAPI 请求。
+
+diff --git a/mt7996/mmio.c b/mt7996/mmio.c
+--- a/mt7996/mmio.c
++++ b/mt7996/mmio.c
+@@ -746,6 +746,8 @@
+ 	struct mtk_wed_device *wed = &dev->mt76.mmio.wed;
+ 	struct mtk_wed_device *wed_hif2 = &dev->mt76.mmio.wed_hif2;
+ 	u32 i, intr, mask, intr1 = 0;
++	u32 tx_mask;
++	bool tx_done;
+ 
+ 	if (dev->hif2 && mtk_wed_device_active(wed_hif2)) {
+ 		mtk_wed_device_irq_set_mask(wed_hif2, 0);
+@@ -784,11 +786,13 @@
+ 	trace_dev_irq(&dev->mt76, intr, dev->mt76.mmio.irqmask);
+ 
+ 	mask = intr & MT_INT_RX_DONE_ALL;
+-	if (intr & MT_INT_TX_DONE_MCU)
+-		mask |= MT_INT_TX_DONE_MCU;
++	tx_mask = MT_INT_TX_DONE_MCU;
++	tx_done = intr & tx_mask;
++	if (tx_done)
++		mask |= tx_mask;
+ 	mt7996_irq_disable(dev, mask);
+ 
+-	if (intr & MT_INT_TX_DONE_MCU)
++	if (tx_done)
+ 		napi_schedule(&dev->mt76.tx_napi);
+ 
+ 	for (i = 0; i < __MT_RXQ_MAX; i++) {
