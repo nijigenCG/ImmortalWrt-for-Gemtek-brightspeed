@@ -1,0 +1,190 @@
+Subject: wifi: mt76: mt7996: 在最终注销时释放固件日志 relay
+
+固件二进制日志首次设置会建立 relay 缓冲。
+在父 debugfs 目录被删除前先撤控制属性，
+等待已有设置完成，再摘下写入者使用的指针并关闭。
+设置入口串行创建；原重置和固件命令不持写入自旋锁。
+不修改日志配置、采样、数据或普通收发。
+
+diff --git a/mt7996/debugfs.c b/mt7996/debugfs.c
+--- a/mt7996/debugfs.c
++++ b/mt7996/debugfs.c
+@@ -392,6 +392,10 @@
+ DEFINE_DEBUGFS_ATTRIBUTE(fops_fw_debug_wa, mt7996_fw_debug_wa_get,
+ 			 mt7996_fw_debug_wa_set, "%lld\n");
+ 
++/* 控制属性可睡眠；日志写入使用原来的中断安全锁。 */
++static DEFINE_MUTEX(fwlog_mutex);
++static DEFINE_SPINLOCK(fwlog_lock);
++
+ static struct dentry *
+ create_buf_file_cb(const char *filename, struct dentry *parent, umode_t mode,
+ 		   struct rchan_buf *buf, int *is_global)
+@@ -424,16 +428,28 @@
+ 		.remove_buf_file = remove_buf_file_cb,
+ 	};
+ 	struct mt7996_dev *dev = data;
+-
+-	if (!dev->relay_fwlog)
+-		dev->relay_fwlog = relay_open("fwlog_data", dev->debugfs_dir,
+-					      1500, 512, &relay_cb, NULL);
+-	if (!dev->relay_fwlog)
+-		return -ENOMEM;
++	struct rchan *relay;
++	unsigned long flags;
++
++	mutex_lock(&fwlog_mutex);
++	relay = dev->relay_fwlog;
++	if (!relay) {
++		relay = relay_open("fwlog_data", dev->debugfs_dir,
++				   1500, 512, &relay_cb, NULL);
++		if (!relay) {
++			mutex_unlock(&fwlog_mutex);
++			return -ENOMEM;
++		}
++
++		spin_lock_irqsave(&fwlog_lock, flags);
++		WRITE_ONCE(dev->relay_fwlog, relay);
++		spin_unlock_irqrestore(&fwlog_lock, flags);
++	}
+ 
+ 	dev->fw_debug_bin = val;
+ 
+-	relay_reset(dev->relay_fwlog);
++	relay_reset(relay);
++	mutex_unlock(&fwlog_mutex);
+ 
+ 	return mt7996_fw_debug_wm_set(dev, dev->fw_debug_wm);
+ }
+@@ -1073,6 +1089,7 @@
+ 	struct dentry *dir;
+ 
+ 	dir = mt76_register_debugfs_fops(&dev->mphy, NULL);
++	dev->debugfs_dir = dir;
+ 
+ 	debugfs_create_file("hw-queues", 0400, dir, dev,
+ 			    &mt7996_hw_queues_fops);
+@@ -1083,7 +1100,9 @@
+ 			    &mt7996_sys_recovery_ops);
+ 	debugfs_create_file("fw_debug_wm", 0600, dir, dev, &fops_fw_debug_wm);
+ 	debugfs_create_file("fw_debug_wa", 0600, dir, dev, &fops_fw_debug_wa);
+-	debugfs_create_file("fw_debug_bin", 0600, dir, dev, &fops_fw_debug_bin);
++	if (!IS_ERR_OR_NULL(dir))
++		debugfs_create_file("fw_debug_bin", 0600, dir, dev,
++				    &fops_fw_debug_bin);
+ 	/* TODO: wm fw cpu utilization */
+ 	debugfs_create_file("fw_util_wa", 0400, dir, dev,
+ 			    &mt7996_fw_util_wa_fops);
+@@ -1102,21 +1121,44 @@
+ 	debugfs_create_devm_seqfile(dev->mt76.dev, "rdd_monitor", dir,
+ 				    mt7996_rdd_monitor);
+ 
+-	dev->debugfs_dir = dir;
+-
+-	return 0;
++	return 0;
++}
++
++void mt7996_cleanup_debugfs(struct mt7996_dev *dev)
++{
++	struct rchan *relay;
++	unsigned long flags;
++
++	if (IS_ERR_OR_NULL(dev->debugfs_dir))
++		return;
++
++	/* 父目录尚在；先等待控制属性的在途访问。 */
++	debugfs_lookup_and_remove("fw_debug_bin", dev->debugfs_dir);
++
++	mutex_lock(&fwlog_mutex);
++	spin_lock_irqsave(&fwlog_lock, flags);
++	relay = dev->relay_fwlog;
++	WRITE_ONCE(dev->relay_fwlog, NULL);
++	spin_unlock_irqrestore(&fwlog_lock, flags);
++	mutex_unlock(&fwlog_mutex);
++
++	relay_close(relay);
+ }
+ 
+ static void
+ mt7996_debugfs_write_fwlog(struct mt7996_dev *dev, const void *hdr, int hdrlen,
+ 			   const void *data, int len)
+ {
+-	static DEFINE_SPINLOCK(lock);
++	struct rchan *relay;
+ 	unsigned long flags;
+ 	void *dest;
+ 
+-	spin_lock_irqsave(&lock, flags);
+-	dest = relay_reserve(dev->relay_fwlog, hdrlen + len + 4);
++	spin_lock_irqsave(&fwlog_lock, flags);
++	relay = dev->relay_fwlog;
++	if (!relay)
++		goto out;
++
++	dest = relay_reserve(relay, hdrlen + len + 4);
+ 	if (dest) {
+ 		*(u32 *)dest = hdrlen + len;
+ 		dest += 4;
+@@ -1127,9 +1169,10 @@
+ 		}
+ 
+ 		memcpy(dest, data, len);
+-		relay_flush(dev->relay_fwlog);
+-	}
+-	spin_unlock_irqrestore(&lock, flags);
++		relay_flush(relay);
++	}
++out:
++	spin_unlock_irqrestore(&fwlog_lock, flags);
+ }
+ 
+ void mt7996_debugfs_rx_fw_monitor(struct mt7996_dev *dev, const void *data, int len)
+@@ -1148,7 +1191,7 @@
+ 		.msg_type = cpu_to_le16(PKT_TYPE_RX_FW_MONITOR),
+ 	};
+ 
+-	if (!dev->relay_fwlog)
++	if (!READ_ONCE(dev->relay_fwlog))
+ 		return;
+ 
+ 	hdr.serial_id = cpu_to_le16(dev->fw_debug_seq++);
+@@ -1162,7 +1205,7 @@
+ 	if (get_unaligned_le32(data) != FW_BIN_LOG_MAGIC)
+ 		return false;
+ 
+-	if (dev->relay_fwlog)
++	if (READ_ONCE(dev->relay_fwlog))
+ 		mt7996_debugfs_write_fwlog(dev, NULL, 0, data, len);
+ 
+ 	return true;
+diff --git a/mt7996/init.c b/mt7996/init.c
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -1854,6 +1854,7 @@
+ 	cancel_work_sync(&dev->reset_work);
+ 	mt7996_for_each_phy(dev, phy)
+ 		mt7996_unregister_thermal(phy);
++	mt7996_cleanup_debugfs(dev);
+ 	mt76_unregister_device(&dev->mt76);
+ stop_hw:
+ 	mt7996_stop_hardware(dev);
+@@ -1872,6 +1873,7 @@
+ 	mt7996_unregister_phy(mt7996_phy2(dev));
+ 	mt7996_unregister_thermal(&dev->phy);
+ 	mt7996_coredump_unregister(dev);
++	mt7996_cleanup_debugfs(dev);
+ 	mt76_unregister_device(&dev->mt76);
+ 	mt7996_stop_hardware(dev);
+ 
+diff --git a/mt7996/mt7996.h b/mt7996/mt7996.h
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -1062,6 +1062,7 @@
+ void mt7996_set_stream_vht_txbf_caps(struct mt7996_phy *phy);
+ void mt7996_update_channel(struct mt76_phy *mphy);
+ int mt7996_init_debugfs(struct mt7996_dev *dev);
++void mt7996_cleanup_debugfs(struct mt7996_dev *dev);
+ void mt7996_debugfs_rx_fw_monitor(struct mt7996_dev *dev, const void *data, int len);
+ bool mt7996_debugfs_rx_log(struct mt7996_dev *dev, const void *data, int len);
+ int mt7996_mcu_add_key(struct mt76_dev *dev, struct mt7996_vif_link *link,
