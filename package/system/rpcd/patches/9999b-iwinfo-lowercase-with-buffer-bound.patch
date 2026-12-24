@@ -1,0 +1,17 @@
+Subject: [PATCH] iwinfo: 按目的缓冲区容量转换固定名称
+
+原固定名称表的每项都是短字符串；小写转换已有逐字符终止检查。
+使用局部缓冲区容量预留终止符，不再先扫描同一源字符串，
+保持原大小写规则、名称、位选择和全部查询。
+
+--- a/iwinfo.c
++++ b/iwinfo.c
+@@ -162,7 +162,7 @@
+ 
+ 			if (lower)
+ 			{
+-				rpc_iwinfo_lower(v, l, strlen(values[i]));
++				rpc_iwinfo_lower(v, l, sizeof(l) - 1);
+ 				v = l;
+ 			}
+ 
