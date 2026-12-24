@@ -1,0 +1,30 @@
+主题：在调用上下文分配失败时归还私有空请求
+
+未传入请求时原函数会创建私有空 blob。若后续上下文分配失败，
+沿用原共同清理出口释放该临时对象并返回 false；调用方拥有的请求
+仍由调用方处理。正常异步请求、回调和超时逻辑不变。
+
+diff --git a/libs/rpcd-mod-luci/src/luci.c b/libs/rpcd-mod-luci/src/luci.c
+--- a/libs/rpcd-mod-luci/src/luci.c
++++ b/libs/rpcd-mod-luci/src/luci.c
+@@ -178,8 +178,10 @@
+ 
+ 	ictx = calloc(1, sizeof(*ictx));
+ 
+-	if (ictx == NULL)
+-		return false;
++	if (ictx == NULL) {
++		rv = false;
++		goto out;
++	}
+ 
+ 	ictx->context = ctx;
+ 	rv = !ubus_invoke_async(ctx, id, method, req->head, &ictx->request);
+@@ -198,6 +200,7 @@
+ 		free(ictx);
+ 	}
+ 
++out:
+ 	if (req == &empty)
+ 		blob_buf_free(req);
+ 
