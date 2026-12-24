@@ -1,0 +1,25 @@
+Subject: wifi: mt76: 使用同一次时钟采样计算 MCU 等待期限
+
+避免到期判断和剩余时间计算分别读取 jiffies，
+导致跨时钟刻度时向等待函数传递负时间。
+保留原期限、回绕比较、等待条件及响应处理。
+
+diff --git a/mcu.c b/mcu.c
+--- a/mcu.c
++++ b/mcu.c
+@@ -32,12 +32,13 @@
+ struct sk_buff *mt76_mcu_get_response(struct mt76_dev *dev,
+ 				      unsigned long expires)
+ {
++	unsigned long now = jiffies;
+ 	unsigned long timeout;
+ 
+-	if (!time_is_after_jiffies(expires))
++	if (!time_before(now, expires))
+ 		return NULL;
+ 
+-	timeout = expires - jiffies;
++	timeout = expires - now;
+ 	wait_event_timeout(dev->mcu.wait,
+ 			   (!skb_queue_empty(&dev->mcu.res_q) ||
+ 			    test_bit(MT76_MCU_RESET, &dev->phy.state)),
