@@ -1,0 +1,57 @@
+Subject: net: airoha: 复用 PPE 流检查的实际分配表长
+
+在初始化时保存用于分配表和时间戳数组的正数表长。
+常规检查不必重新读取固定的 SoC 配置。
+尚未观察到缓存时，按原公式计算。
+不改变指针发布、时间门限、实际卸载或硬件访问。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_ppe.c b/drivers/net/ethernet/airoha/airoha_ppe.c
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -2417,14 +2417,17 @@
+ 
+ void airoha_ppe_check_skb(struct airoha_ppe_dev *dev, struct sk_buff *skb,
+ 			  u16 hash, bool rx_wlan)
+ {
+ 	struct airoha_ppe *ppe = dev->priv;
+-	u32 ppe_hash_mask = airoha_ppe_get_total_num_entries(ppe) - 1;
++	u32 foe_count = READ_ONCE(ppe->foe_count);
+ 	u16 now, diff;
+ 
+-	if (hash > ppe_hash_mask)
++	if (unlikely(!foe_count))
++		foe_count = airoha_ppe_get_total_num_entries(ppe);
++
++	if (hash >= foe_count)
+ 		return;
+ 
+ 	now = (u16)jiffies;
+ 	diff = now - ppe->foe_check_time[hash];
+ 	if (diff < HZ / 10)
+@@ -2524,10 +2527,11 @@
+ 	ppe->dev.priv = ppe;
+ 	ppe->eth = eth;
+ 	eth->ppe = ppe;
+ 
+ 	ppe_num_entries = airoha_ppe_get_total_num_entries(ppe);
++	WRITE_ONCE(ppe->foe_count, ppe_num_entries);
+ 	foe_size = ppe_num_entries * sizeof(struct airoha_foe_entry);
+ 	ppe->foe = dmam_alloc_coherent(eth->dev, foe_size, &ppe->foe_dma,
+ 				       GFP_KERNEL);
+ 	if (!ppe->foe)
+ 		return -ENOMEM;
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.h b/drivers/net/ethernet/airoha/airoha_eth.h
+--- a/drivers/net/ethernet/airoha/airoha_eth.h
++++ b/drivers/net/ethernet/airoha/airoha_eth.h
+@@ -752,10 +752,11 @@
+ 	dma_addr_t foe_stats_dma;
+ 
+ 	atomic64_t drop[__AIROHA_PPE_DROP_MAX];
+ 
+ 	struct dentry *debugfs_dir;
++	u32 foe_count; /* 仅初始化一次，表长未知时为零 */
+ };
+ 
+ struct airoha_eth_soc_data {
+ 	u16 version;
+ 	const char * const *xsi_rsts_names;
