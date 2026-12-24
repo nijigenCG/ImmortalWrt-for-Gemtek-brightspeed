@@ -1,0 +1,50 @@
+Subject: [PATCH] iwinfo: 直接生成固定无线 MAC 地址文本
+
+站点列表与扫描列表保留原大写十六进制、冒号、终止符及字段。
+只替换固定六字节地址的通用格式处理，不改变任何查询或筛选。
+---
+--- a/iwinfo.c
++++ b/iwinfo.c
+@@ -373,6 +373,20 @@
+ 	return UBUS_STATUS_OK;
+ }
+ 
++static void
++rpc_iwinfo_format_mac(char mac[18], const uint8_t addr[6])
++{
++	static const char hex[] = "0123456789ABCDEF";
++	size_t i;
++
++	for (i = 0; i < 6; i++) {
++		mac[3 * i] = hex[addr[i] >> 4];
++		mac[3 * i + 1] = hex[addr[i] & 0xf];
++		mac[3 * i + 2] = ':';
++	}
++	mac[17] = '\0';
++}
++
+ static int
+ rpc_iwinfo_scan(struct ubus_context *ctx, struct ubus_object *obj,
+                 struct ubus_request_data *req, const char *method,
+@@ -403,9 +417,7 @@
+ 			if (e->ssid[0])
+ 				blobmsg_add_string(&buf, "ssid", (const char *)e->ssid);
+ 
+-			snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X",
+-					 e->mac[0], e->mac[1], e->mac[2],
+-					 e->mac[3], e->mac[4], e->mac[5]);
++			rpc_iwinfo_format_mac(mac, e->mac);
+ 
+ 			blobmsg_add_string(&buf, "bssid", mac);
+ 
+@@ -541,9 +553,7 @@
+ 			else if (memcmp(macaddr, a->mac, ETH_ALEN) != 0)
+ 				continue;
+ 
+-			snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X",
+-					 a->mac[0], a->mac[1], a->mac[2],
+-					 a->mac[3], a->mac[4], a->mac[5]);
++			rpc_iwinfo_format_mac(mac, a->mac);
+ 
+ 			blobmsg_add_string(&buf, "mac", mac);
+ 			blobmsg_add_u32(&buf, "signal", a->signal);
