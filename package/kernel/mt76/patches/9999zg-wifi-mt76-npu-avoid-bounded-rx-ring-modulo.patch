@@ -1,0 +1,48 @@
+Subject: wifi: mt76: 普通 NPU RX 环推进避免取余
+
+补槽 head 与成功完成的游标改用比较和回绕。超过正环长时保留
+原取余回退。DMA 同步、描述符处理、批量硬件索引写入和轮询设置不变。
+
+diff --git a/npu.c b/npu.c
+--- a/npu.c
++++ b/npu.c
+@@ -23,7 +23,7 @@
+ 		struct airoha_npu_rx_dma_desc *desc = (void *)q->desc;
+ 		struct mt76_queue_entry *e = &q->entry[q->head];
+ 		struct page *page;
+-		int offset;
++		int next_head, offset;
+ 
+ 		e->buf = mt76_get_page_pool_buf(q, &offset, q->buf_size);
+ 		if (!e->buf)
+@@ -36,7 +36,14 @@
+ 		memset(&desc[q->head], 0, sizeof(*desc));
+ 		desc[q->head].addr = e->dma_addr[0];
+ 
+-		q->head = (q->head + 1) % q->ndesc;
++		next_head = q->head + 1;
++		if (unlikely(next_head >= q->ndesc)) {
++			if (next_head == q->ndesc)
++				next_head = 0;
++			else
++				next_head %= q->ndesc;
++		}
++		q->head = next_head;
+ 		q->queued++;
+ 		nframes++;
+ 	}
+@@ -179,7 +186,13 @@
+ 		}
+ 
+ 		*info = READ_ONCE(desc[index].info);
+-		index = (index + 1) % q->ndesc;
++		index++;
++		if (unlikely(index >= q->ndesc)) {
++			if (index == q->ndesc)
++				index = 0;
++			else
++				index %= q->ndesc;
++		}
+ 	}
+ 	q->tail = index;
+ 	q->queued -= i;

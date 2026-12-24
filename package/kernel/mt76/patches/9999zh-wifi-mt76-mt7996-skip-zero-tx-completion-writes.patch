@@ -1,0 +1,31 @@
+Subject: wifi: mt76: mt7996: 跳过发送完成统计中的零增量
+
+保留各 WCID 的重试及失败计数值和更新顺序。不改变计数的完成事件
+无需再次读取或写入该计数。报表解析、清理调用、token 释放和工作调度保持不变。
+
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -1501,17 +1501,16 @@
+ 				cur_info++;
+ 			continue;
+ 		} else if (info & MT_TXFREE_INFO_HEADER) {
+-			u32 tx_retries = 0, tx_failed = 0, count;
++			u32 count;
+ 
+ 			if (!wcid)
+ 				continue;
+ 
+ 			count = FIELD_GET(MT_TXFREE_INFO_COUNT, info);
+-			tx_retries = count ? count - 1 : 0;
+-			tx_failed = !!FIELD_GET(MT_TXFREE_INFO_STAT, info);
+-
+-			wcid->stats.tx_retries += tx_retries;
+-			wcid->stats.tx_failed += tx_failed;
++			if (count > 1)
++				wcid->stats.tx_retries += count - 1;
++			if (FIELD_GET(MT_TXFREE_INFO_STAT, info))
++				wcid->stats.tx_failed++;
+ 			continue;
+ 		}
+ 
