@@ -131,6 +131,9 @@ function wdev_on_radio(wdev)
 // the wdev ids. A state file of an older version has names only.
 function drop_inactive(config, wdev_ids)
 {
+	if (!length(config))
+		return;
+
 	let wdevs = {};
 	for (let wdev in phydev.wdev_list())
 		wdevs[wdev.ifname] = wdev;
@@ -144,6 +147,9 @@ function drop_inactive(config, wdev_ids)
 
 function wdev_ids_get(config)
 {
+	if (!length(config))
+		return {};
+
 	let wdev_ids = {};
 	for (let wdev in phydev.wdev_list())
 		if (config[wdev.ifname])
