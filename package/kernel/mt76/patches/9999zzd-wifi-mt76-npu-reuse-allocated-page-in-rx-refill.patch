@@ -1,0 +1,50 @@
+Subject: wifi: mt76: 在 NPU RX 补槽复用页池返回的页对象
+
+缓冲区分配时保留页池返回的页对象。
+避免将地址再次转换为页对象。
+保持原分配参数、偏移、失败退出、DMA 地址
+及队列发布顺序。
+
+diff --git a/mt76.h b/mt76.h
+--- a/mt76.h
++++ b/mt76.h
+@@ -2139,16 +2139,25 @@
+ }
+ 
+ static inline void *
+-mt76_get_page_pool_buf(struct mt76_queue *q, u32 *offset, u32 size)
++mt76_get_page_pool_buf_page(struct mt76_queue *q, u32 *offset, u32 size,
++			   struct page **pagep)
+ {
+ 	struct page *page;
+ 
+ 	page = page_pool_alloc_frag(q->page_pool, offset, size,
+ 				    GFP_ATOMIC | __GFP_NOWARN | GFP_DMA32);
++	if (pagep)
++		*pagep = page;
+ 	if (!page)
+ 		return NULL;
+ 
+ 	return page_address(page) + *offset;
++}
++
++static inline void *
++mt76_get_page_pool_buf(struct mt76_queue *q, u32 *offset, u32 size)
++{
++	return mt76_get_page_pool_buf_page(q, offset, size, NULL);
+ }
+ 
+ static inline void mt76_set_tx_blocked(struct mt76_dev *dev, bool blocked)
+diff --git a/npu.c b/npu.c
+--- a/npu.c
++++ b/npu.c
+@@ -27,3 +27,4 @@
+ 
+-		e->buf = mt76_get_page_pool_buf(q, &offset, q->buf_size);
++		e->buf = mt76_get_page_pool_buf_page(q, &offset, q->buf_size,
++						   &page);
+ 		if (!e->buf)
+@@ -32,3 +33,2 @@
+ 		e->dma_len[0] = SKB_WITH_OVERHEAD(q->buf_size);
+-		page = virt_to_head_page(e->buf);
+ 		e->dma_addr[0] = page_pool_get_dma_addr(page) + offset;

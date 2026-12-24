@@ -1,0 +1,33 @@
+Subject: wifi: mt76: 普通 RX 补槽复用页池返回的页对象
+
+沿用 NPU RX 已新增的内部页对象输出助手。
+普通补槽不再将虚拟缓冲地址转回头页。
+保留原分配参数、偏移、特殊 RRO 分路、
+失败归还、锁、DMA 和队列发布顺序。
+
+diff --git a/dma.c b/dma.c
+--- a/dma.c
++++ b/dma.c
+@@ -784,6 +784,7 @@
+ 
+ 	while (q->queued < q->ndesc - 1) {
+ 		struct mt76_queue_buf qbuf = {};
++		struct page *page;
+ 		void *buf = NULL;
+ 		int offset;
+ 
+@@ -791,11 +792,12 @@
+ 		    mt76_queue_is_wed_rro_rxdmad_c(q))
+ 			goto done;
+ 
+-		buf = mt76_get_page_pool_buf(q, &offset, q->buf_size);
++		buf = mt76_get_page_pool_buf_page(q, &offset, q->buf_size,
++						    &page);
+ 		if (!buf)
+ 			break;
+ 
+-		qbuf.addr = page_pool_get_dma_addr(virt_to_head_page(buf)) +
++		qbuf.addr = page_pool_get_dma_addr(page) +
+ 			    offset + q->buf_offset;
+ done:
+ 		qbuf.len = len - q->buf_offset;
