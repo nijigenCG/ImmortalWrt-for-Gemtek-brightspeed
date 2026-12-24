@@ -1,0 +1,19 @@
+Subject: net: airoha: NPU WLAN 设置命令跳过未使用的回复回拷
+
+设置命令的回复缓冲只在本函数释放。
+保留原请求、等待、状态检查及锁，
+成功时不将回复复制至随后释放的私有临时对象。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_npu.c b/drivers/net/ethernet/airoha/airoha_npu.c
+--- a/drivers/net/ethernet/airoha/airoha_npu.c
++++ b/drivers/net/ethernet/airoha/airoha_npu.c
+@@ -515,7 +515,8 @@
+ 	wlan_data->func_id = func_id;
+ 	memcpy(wlan_data->d, data, data_len);
+ 
+-	err = airoha_npu_send_msg(npu, NPU_FUNC_WIFI, wlan_data, len);
++	err = __airoha_npu_send_msg(npu, NPU_FUNC_WIFI, wlan_data, len,
++				    NULL, 0);
+ 	kfree(wlan_data);
+ 
+ 	return err;
