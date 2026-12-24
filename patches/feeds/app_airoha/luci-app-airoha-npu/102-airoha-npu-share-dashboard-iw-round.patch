@@ -1,0 +1,187 @@
+主题：仪表盘内复用同一轮无线查询，并行处理独立 token 格式化
+
+只在成功取得快照且拥有本轮私有临时目录时复用；查询失败、
+无 AP 启动回退与独立 RPC 保留原路径。此改动不合并已有 101 的解析。
+未上机，减少查询次数不代表响应时间或无线吞吐已经改善。
+
+diff --git a/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh b/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh
+--- a/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh
++++ b/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh
+@@ -812,6 +812,7 @@
+ # Per-band wireless health shared by the unified NPU page. XR1710G exposes
+ # three MT7996 bands; XG2010G has no radio and returns has_wifi=false.
+ airoha_wifi_stats_json() {
++	local iw_round="${1:-}"
+ 	local all_ifaces iface band_idx freq d
+ 	local dump0="" dump1="" dump2="" ifaces0="" ifaces1="" ifaces2=""
+ 
+@@ -820,7 +821,18 @@
+ 		return
+ 	fi
+ 
+-	all_ifaces=$(iw dev 2>/dev/null | awk '/Interface/{iface=$2} /type AP/{print iface}')
++	local shared_iw
++	all_ifaces=""
++	if [ -n "$iw_round" ] && [ -s "$iw_round/iw-dev" ] &&
++	   shared_iw=$(cat "$iw_round/iw-dev" 2>/dev/null); then
++		all_ifaces=$(printf '%s\n' "$shared_iw" | awk '/Interface/{iface=$2} /type AP/{print iface}')
++	fi
++	if [ -z "$all_ifaces" ]; then
++		# AP 接口启动过程中，成功的 iw 列表可能只有 PHY 或非 AP 行。
++		# 无 AP 行不能证明第二次探测时仍没有 AP。
++		iw_round=""
++		all_ifaces=$(iw dev 2>/dev/null | awk '/Interface/{iface=$2} /type AP/{print iface}')
++	fi
+ 	[ -n "$all_ifaces" ] || {
+ 		printf '{"available":true,"has_wifi":%s,"bands":[]}' "$(airoha_has_wifi)"
+ 		return
+@@ -845,7 +857,7 @@
+ 			*) continue ;;
+ 		esac
+ 
+-		d=$(iw dev "$iface" station dump 2>/dev/null)
++		d=$(_airoha_dashboard_iw "$iw_round" "station-$iface" dev "$iface" station dump)
+ 		[ -n "$d" ] || continue
+ 		case "$band_idx" in
+ 			0) dump0="${dump0}
+@@ -918,3 +930,45 @@
+ 
+ 	printf '{"available":true,"has_wifi":%s,"bands":[%s]}' "$(airoha_has_wifi)" "$bands_json"
+ }
++
++# 仅在同一次仪表盘响应的两个无线探测间复用成功的 iw 快照。
++# 独立 RPC 和临时目录创建失败的回退不传目录；
++# 查询失败或快照不可读取时仍走原 iw 路径。
++_airoha_dashboard_iw() {
++	local round="$1" key="$2"
++	shift 2
++	if [ -z "$round" ]; then
++		iw "$@" 2>/dev/null
++		return
++	fi
++	case "$key" in
++		''|*[!a-zA-Z0-9_.-]*) iw "$@" 2>/dev/null; return ;;
++	esac
++
++	local cache="$round/iw-$key" sample rc
++	local lf='
++'
++	if [ -f "$cache" ] && sample=$(cat "$cache" 2>/dev/null && printf '.'); then
++		printf '%s' "${sample%.}"
++		return 0
++	fi
++
++	# 成功或失败均保留查询输出末尾的原有换行。
++	sample=$(
++		if iw "$@" 2>/dev/null; then
++			printf '\n0'
++		else
++			printf '\n%d' "$?"
++		fi
++	)
++	rc=${sample##*"$lf"}
++	sample=${sample%"$lf$rc"}
++	# 空站点列表也是一次有效观察。设备列表为空时仍允许另一探测
++	# 在设备启动后再次查询。
++	if [ "$rc" -eq 0 ] && { [ "$key" != dev ] || [ -n "$sample" ]; }; then
++		printf '%s' "$sample" 2>/dev/null >"$cache" ||
++			rm -f "$cache" 2>/dev/null
++	fi
++	printf '%s' "$sample"
++	return "$rc"
++}
+diff --git a/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu b/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
+--- a/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
++++ b/luci-app-airoha-npu/root/usr/libexec/rpcd/luci.airoha_npu
+@@ -643,18 +643,19 @@
+ 	printf '%s' "$parsed"
+ }
+ 
+-get_token_info() {
+-	local token_file="/sys/kernel/debug/ieee80211/phy0/mt76/token_info"
+-	local has_wifi; has_wifi=$(airoha_has_wifi)
+-
++# 两个调用各持有自己的 token_station_counts 局部变量。
++# 第二次探测仅能复用已完成的只读 iw 快照。
++_airoha_collect_token_stations() {
++	local iw_round="${1:-}"
+ 	# Gather per-band WiFi station stats (count, retries, failures)
+-	local sta_json="" band
++	local band
++	token_station_counts=""
+ 	# `iw dev` used to run inside the band loop - three execs, ~2 cs each on
+ 	# the WiFi board - purely to map a band onto its interfaces. It is captured
+ 	# once here and scanned with shell builtins, so a band that owns no
+ 	# interface costs no exec at all instead of a guaranteed one.
+ 	local iw_dev="" ifaces="" ifaces0="" ifaces1="" ifaces2="" stats="" w prev
+-	iw_dev=$(iw dev 2>/dev/null)
++	iw_dev=$(_airoha_dashboard_iw "$iw_round" dev dev)
+ 	# One pass for all three bands. The capture names an interface as
+ 	# "Interface <name>", which is what the old per-band awk matched
+ 	# (/Interface phy0.N-/ { print $2 }); matching only the word right after
+@@ -682,7 +683,7 @@
+ 		if [ -n "$ifaces" ]; then
+ 			stats=$(
+ 				for iface in $ifaces; do
+-					iw dev "$iface" station dump 2>/dev/null
++					_airoha_dashboard_iw "$iw_round" "station-$iface" dev "$iface" station dump
+ 				done | awk '
+ 			BEGIN { n=0; tp=0; tr=0 }
+ 			/^Station/ { n++ }
+@@ -692,9 +693,14 @@
+ 			)
+ 		fi
+ 		set -- $stats
+-		[ -n "$sta_json" ] && sta_json="${sta_json},"
+-		sta_json="${sta_json}{\"band\":${band},\"count\":${1:-0},\"tx_packets\":${2:-0},\"tx_retries\":${3:-0}}"
++		[ -n "$token_station_counts" ] && token_station_counts="${token_station_counts},"
++		token_station_counts="${token_station_counts}{\"band\":${band},\"count\":${1:-0},\"tx_packets\":${2:-0},\"tx_retries\":${3:-0}}"
+ 	done
++}
++
++_airoha_emit_token_info() {
++	local has_wifi="$1" sta_json="$2"
++	local token_file="/sys/kernel/debug/ieee80211/phy0/mt76/token_info"
+ 
+ 	if [ ! -f "$token_file" ]; then
+ 		printf '{"token_count":0,"token_size":0,"npu_active":false,"tx_queues":[],"station_counts":[%s],"has_wifi":%s}' "$sta_json" "$has_wifi"
+@@ -735,6 +741,29 @@
+ 		printf "],\"station_counts\":[%s],\"has_wifi\":%s}", stations, hw
+ 	}
+ 	' "$token_file" 2>/dev/null || printf '{"token_count":0,"token_size":0,"npu_active":false,"tx_queues":[],"station_counts":[%s],"has_wifi":%s}' "$sta_json" "$has_wifi"
++}
++
++get_token_info() {
++	local token_has_wifi token_station_counts
++	token_has_wifi=$(airoha_has_wifi)
++	_airoha_collect_token_stations "${1:-}"
++	_airoha_emit_token_info "$token_has_wifi" "$token_station_counts"
++}
++
++_airoha_dashboard_wifi_pair() {
++	local dir="$1" token_has_wifi token_station_counts token_pid=""
++
++	# 先采集 token 探测的 iw 快照；共享站点读取结束后，
++	# token 专用 debugfs 读取和格式化可与另一无线探测并行。
++	# 两个任务仍使用自己的输出文件。
++	{
++		token_has_wifi=$(airoha_has_wifi)
++		_airoha_collect_token_stations "$dir"
++		{ _airoha_emit_token_info "$token_has_wifi" "$token_station_counts"; } &
++		token_pid=$!
++	} 2>/dev/null >"$dir/token" || :
++	airoha_wifi_stats_json "$dir" 2>/dev/null >"$dir/wifi" || :
++	[ -z "$token_pid" ] || wait "$token_pid" || :
+ }
+ 
+ # ---------------------------------------------------------------------------
+@@ -1395,8 +1424,7 @@
+ 		else
+ 			{ get_ppe_entries >"$dir/ppe" 2>/dev/null; } &
+ 		fi
+-		{ get_token_info >"$dir/token" 2>/dev/null; } &
+-		{ airoha_wifi_stats_json >"$dir/wifi" 2>/dev/null; } &
++		{ _airoha_dashboard_wifi_pair "$dir"; } &
+ 		{ get_frame_engine >"$dir/frame_engine" 2>/dev/null; } &
+ 		{ get_flow_offload >"$dir/flow_offload" 2>/dev/null; } &
+ 		{ get_apmode_offload >"$dir/apmode_offload" 2>/dev/null; } &
