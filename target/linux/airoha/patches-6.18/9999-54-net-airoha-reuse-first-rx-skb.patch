@@ -1,0 +1,40 @@
+Subject: net: airoha: 首缓冲初始化复用本次 skb 指针
+
+保留 napi_build_skb 的返回值供首次缓冲初始化。
+原队列指针赋值和失败退出不变；仅局部六项
+无外部回调的初始化使用本次对象。LRO 及后续
+处理仍按原队列指针取值。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -1070,17 +1070,20 @@
+ 		}
+ 
+ 		if (!q->skb) { /* first buffer */
+-			q->skb = napi_build_skb(e->buf - AIROHA_RX_HEADROOM,
+-						q->buf_size);
+-			if (!q->skb)
++			struct sk_buff *skb;
++
++			skb = napi_build_skb(e->buf - AIROHA_RX_HEADROOM,
++					     q->buf_size);
++			q->skb = skb;
++			if (!skb)
+ 				goto free_frag;
+ 
+-			skb_reserve(q->skb, AIROHA_RX_HEADROOM);
+-			__skb_put(q->skb, len);
+-			skb_mark_for_recycle(q->skb);
+-			q->skb->dev = netdev;
+-			q->skb->ip_summed = CHECKSUM_UNNECESSARY;
+-			skb_record_rx_queue(q->skb, qid);
++			skb_reserve(skb, AIROHA_RX_HEADROOM);
++			__skb_put(skb, len);
++			skb_mark_for_recycle(skb);
++			skb->dev = netdev;
++			skb->ip_summed = CHECKSUM_UNNECESSARY;
++			skb_record_rx_queue(skb, qid);
+ 
+ 			if (airoha_qdma_lro_rx_skb(q, desc, msg1, len)) {
+ 				dev_core_stats_rx_dropped_inc(netdev);
