@@ -1,0 +1,106 @@
+diff --git a/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh b/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh
+--- a/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh
++++ b/luci-app-airoha-npu/root/usr/libexec/rpcd/airoha-common.sh
+@@ -809,6 +809,33 @@
+ }
+ # <<< airoha-topo-helpers <<<
+ 
++# 返回原有十项站点字段，可选前缀为调用者计算本地速率历史时
++# 使用的相同累计字节数。
++_airoha_wifi_station_summary() {
++	printf '%s\n' "$1" | awk -v carry_bytes="$2" '
++	BEGIN { stations=0; tx_pkts=0; tx_retries=0; tx_failed=0; sum_phy=0; sum_exp=0; phy_n=0; exp_n=0; sum_sig=0; sig_n=0; min_sig=0 }
++	/^Station / { stations++ }
++	/tx bytes:/ { if (carry_bytes) tx_bytes += $NF }
++	/tx packets:/ { tx_pkts += $3+0 }
++	/tx retries:/ { tx_retries += $3+0 }
++	/tx failed:/ { tx_failed += $3+0 }
++	/tx bitrate:/ { sum_phy += $3+0; phy_n++ }
++	/expected throughput:/ { v=$3+0; if (v>0) { sum_exp+=v; exp_n++ } }
++	/signal avg:/ {
++		for (i=1; i<=NF; i++) if ($i ~ /^-[0-9]+$/) {
++			sig=$i+0; sum_sig+=sig; sig_n++; if (sig_n==1 || sig<min_sig) min_sig=sig; break
++		}
++	}
++	END {
++		avg_phy=phy_n ? sum_phy/phy_n : 0; avg_exp=exp_n ? sum_exp/exp_n : 0
++		eff=avg_phy>0 ? int(avg_exp/avg_phy*100) : 0
++		retry=(tx_pkts+tx_retries)>0 ? int(tx_retries/(tx_pkts+tx_retries)*100) : 0
++		avg_sig=sig_n ? int(sum_sig/sig_n) : 0
++		if (carry_bytes) printf "%d ", tx_bytes+0
++		printf "%d %d %d %d %.1f %.1f %d %d %d %d", stations, tx_pkts, tx_retries, tx_failed, avg_phy, avg_exp, eff, retry, avg_sig, min_sig
++	}'
++}
++
+ # Per-band wireless health shared by the unified NPU page. XR1710G exposes
+ # three MT7996 bands; XG2010G has no radio and returns has_wifi=false.
+ airoha_wifi_stats_json() {
+@@ -858,10 +885,29 @@
+ 	done
+ 
+ 	local now sta_tx0 sta_tx1 sta_tx2 tx_values tx0_mbps tx1_mbps tx2_mbps
++	local summary0="" summary1="" summary2=""
+ 	now=$(date +%s 2>/dev/null || awk '{printf "%d",$1}' /proc/uptime)
+-	sta_tx0=$(printf '%s\n' "$dump0" | awk '/tx bytes:/{t+=$NF} END{printf "%d",t+0}')
+-	sta_tx1=$(printf '%s\n' "$dump1" | awk '/tx bytes:/{t+=$NF} END{printf "%d",t+0}')
+-	sta_tx2=$(printf '%s\n' "$dump2" | awk '/tx bytes:/{t+=$NF} END{printf "%d",t+0}')
++	if [ -n "$ifaces0" ] && summary0=$(_airoha_wifi_station_summary "$dump0" 1); then
++		sta_tx0=${summary0%% *}
++		summary0=${summary0#* }
++	else
++		summary0=""
++		sta_tx0=$(printf '%s\n' "$dump0" | awk '/tx bytes:/{t+=$NF} END{printf "%d",t+0}')
++	fi
++	if [ -n "$ifaces1" ] && summary1=$(_airoha_wifi_station_summary "$dump1" 1); then
++		sta_tx1=${summary1%% *}
++		summary1=${summary1#* }
++	else
++		summary1=""
++		sta_tx1=$(printf '%s\n' "$dump1" | awk '/tx bytes:/{t+=$NF} END{printf "%d",t+0}')
++	fi
++	if [ -n "$ifaces2" ] && summary2=$(_airoha_wifi_station_summary "$dump2" 1); then
++		sta_tx2=${summary2%% *}
++		summary2=${summary2#* }
++	else
++		summary2=""
++		sta_tx2=$(printf '%s\n' "$dump2" | awk '/tx bytes:/{t+=$NF} END{printf "%d",t+0}')
++	fi
+ 	tx_values=$(awk -v now="$now" -v c0="$sta_tx0" -v c1="$sta_tx1" -v c2="$sta_tx2" '
+ 		BEGIN {
+ 			pf = "/tmp/npu-wifi-bytes.prev"; tx0="0.0"; tx1="0.0"; tx2="0.0"
+@@ -886,31 +932,12 @@
+ 	local bands_json="" dump tx_mbps stats sta_tx_raw
+ 	for band_idx in 0 1 2; do
+ 		case "$band_idx" in
+-			0) [ -n "$ifaces0" ] || continue; dump="$dump0"; tx_mbps="$tx0_mbps"; sta_tx_raw="$sta_tx0" ;;
+-			1) [ -n "$ifaces1" ] || continue; dump="$dump1"; tx_mbps="$tx1_mbps"; sta_tx_raw="$sta_tx1" ;;
+-			2) [ -n "$ifaces2" ] || continue; dump="$dump2"; tx_mbps="$tx2_mbps"; sta_tx_raw="$sta_tx2" ;;
++			0) [ -n "$ifaces0" ] || continue; dump="$dump0"; stats="$summary0"; tx_mbps="$tx0_mbps"; sta_tx_raw="$sta_tx0" ;;
++			1) [ -n "$ifaces1" ] || continue; dump="$dump1"; stats="$summary1"; tx_mbps="$tx1_mbps"; sta_tx_raw="$sta_tx1" ;;
++			2) [ -n "$ifaces2" ] || continue; dump="$dump2"; stats="$summary2"; tx_mbps="$tx2_mbps"; sta_tx_raw="$sta_tx2" ;;
+ 		esac
+ 
+-		stats=$(printf '%s\n' "$dump" | awk '
+-			BEGIN { stations=0; tx_pkts=0; tx_retries=0; tx_failed=0; sum_phy=0; sum_exp=0; phy_n=0; exp_n=0; sum_sig=0; sig_n=0; min_sig=0 }
+-			/^Station / { stations++ }
+-			/tx packets:/ { tx_pkts += $3+0 }
+-			/tx retries:/ { tx_retries += $3+0 }
+-			/tx failed:/ { tx_failed += $3+0 }
+-			/tx bitrate:/ { sum_phy += $3+0; phy_n++ }
+-			/expected throughput:/ { v=$3+0; if (v>0) { sum_exp+=v; exp_n++ } }
+-			/signal avg:/ {
+-				for (i=1; i<=NF; i++) if ($i ~ /^-[0-9]+$/) {
+-					sig=$i+0; sum_sig+=sig; sig_n++; if (sig_n==1 || sig<min_sig) min_sig=sig; break
+-				}
+-			}
+-			END {
+-				avg_phy=phy_n ? sum_phy/phy_n : 0; avg_exp=exp_n ? sum_exp/exp_n : 0
+-				eff=avg_phy>0 ? int(avg_exp/avg_phy*100) : 0
+-				retry=(tx_pkts+tx_retries)>0 ? int(tx_retries/(tx_pkts+tx_retries)*100) : 0
+-				avg_sig=sig_n ? int(sum_sig/sig_n) : 0
+-				printf "%d %d %d %d %.1f %.1f %d %d %d %d", stations, tx_pkts, tx_retries, tx_failed, avg_phy, avg_exp, eff, retry, avg_sig, min_sig
+-			}')
++		[ -n "$stats" ] || stats=$(_airoha_wifi_station_summary "$dump" 0)
+ 		set -- $stats
+ 		[ -n "$bands_json" ] && bands_json="${bands_json},"
+ 		bands_json="${bands_json}{\"band\":${band_idx},\"stations\":${1:-0},\"tx_packets\":${2:-0},\"tx_retries\":${3:-0},\"tx_failed\":${4:-0},\"avg_phy_rate\":${5:-0},\"avg_exp_throughput\":${6:-0},\"airtime_efficiency\":${7:-0},\"retry_pct\":${8:-0},\"avg_signal\":${9:-0},\"min_signal\":${10:-0},\"tx_mbps\":${tx_mbps:-0},\"tx_bytes_raw\":${sta_tx_raw:-0}}"
