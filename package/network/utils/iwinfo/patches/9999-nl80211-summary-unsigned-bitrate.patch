@@ -1,0 +1,81 @@
+Subject: iwinfo: 修正接口摘要速率的无符号宽度与平均计算
+
+优先读取已有的 32 位速率属性，仅在缺失时使用原 16 位属性。
+保持每个样本的原顺序和整数截断，使用宽中间值。
+超过公开 int 输出范围时不写输出，沿原失败返回。
+逐站显示、信号、查询方式和包版本均不变。
+
+--- a/iwinfo_nl80211.c
++++ b/iwinfo_nl80211.c
+@@ -1723,7 +1723,7 @@
+ static int nl80211_fill_signal_cb(struct nl_msg *msg, void *arg)
+ {
+ 	int8_t dbm;
+-	int16_t mbit;
++	uint32_t mbit;
+ 	struct nl80211_rssi_rate *rr = arg;
+ 	struct nlattr **attr = nl80211_parse(msg);
+ 	struct nlattr *sinfo[NL80211_STA_INFO_MAX + 1];
+@@ -1746,6 +1746,7 @@
+ 
+ 	static const struct nla_policy rate_policy[NL80211_RATE_INFO_MAX + 1] = {
+ 		[NL80211_RATE_INFO_BITRATE]      = { .type = NLA_U16  },
++		[NL80211_RATE_INFO_BITRATE32]    = { .type = NLA_U32  },
+ 		[NL80211_RATE_INFO_MCS]          = { .type = NLA_U8   },
+ 		[NL80211_RATE_INFO_40_MHZ_WIDTH] = { .type = NLA_FLAG },
+ 		[NL80211_RATE_INFO_SHORT_GI]     = { .type = NLA_FLAG },
+@@ -1769,12 +1770,27 @@
+ 				                      sinfo[NL80211_STA_INFO_TX_BITRATE],
+ 				                      rate_policy))
+ 				{
+-					if (rinfo[NL80211_RATE_INFO_BITRATE])
++					if (rr->rate_samples == INT_MAX)
++						return NL_SKIP;
++
++					if (rinfo[NL80211_RATE_INFO_BITRATE32])
+ 					{
++						if (nla_len(rinfo[NL80211_RATE_INFO_BITRATE32]) != sizeof(uint32_t))
++							return NL_SKIP;
++						mbit = nla_get_u32(rinfo[NL80211_RATE_INFO_BITRATE32]);
++					}
++					else if (rinfo[NL80211_RATE_INFO_BITRATE])
++					{
++						if (nla_len(rinfo[NL80211_RATE_INFO_BITRATE]) != sizeof(uint16_t))
++							return NL_SKIP;
+ 						mbit = nla_get_u16(rinfo[NL80211_RATE_INFO_BITRATE]);
+-						rr->rate = (rr->rate * rr->rate_samples + mbit) / (rr->rate_samples + 1);
+-						rr->rate_samples++;
+ 					}
++					else
++						return NL_SKIP;
++
++					rr->rate = ((uint64_t)rr->rate * rr->rate_samples + mbit) /
++					           (rr->rate_samples + 1);
++					rr->rate_samples++;
+ 				}
+ 			}
+ 		}
+@@ -1813,9 +1829,9 @@
+ 
+ 	nl80211_fill_signal(ifname, &rr);
+ 
+-	if (rr.rate_samples)
+-	{
+-		*buf = (rr.rate * 100);
++	if (rr.rate_samples && rr.rate <= INT_MAX / 100)
++	{
++		*buf = (int)(rr.rate * 100);
+ 		return 0;
+ 	}
+ 
+--- a/iwinfo_nl80211.h
++++ b/iwinfo_nl80211.h
+@@ -58,7 +58,7 @@
+ };
+ 
+ struct nl80211_rssi_rate {
+-	int16_t rate;
++	uint32_t rate;
+ 	int rate_samples;
+ 	int8_t  rssi;
+ 	int rssi_samples;
