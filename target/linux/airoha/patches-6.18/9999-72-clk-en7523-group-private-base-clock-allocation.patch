@@ -1,0 +1,40 @@
+Subject: [PATCH] clk: en7523: 分组申请基础时钟的私有软件对象
+
+同组对象与各时钟注册由同一设备管理资源生命周期。
+优先一次零分配，注册顺序与原字段保持。
+分组申请失败时回到原逐项分配，保原错误处理。
+不改变时钟操作、PCIe 时钟、寄存器或保护。
+
+diff --git a/drivers/clk/clk-en7523.c b/drivers/clk/clk-en7523.c
+--- a/drivers/clk/clk-en7523.c
++++ b/drivers/clk/clk-en7523.c
+@@ -911,8 +911,12 @@
+ 				  struct clk_hw_onecell_data *clk_data,
+ 				  struct regmap *map, struct regmap *clk_map)
+ {
++	struct en_clk *clks;
+ 	struct clk_hw *hw;
+ 	int i;
++
++	clks = devm_kcalloc(dev, soc_data->num_clocks - 1,
++			    sizeof(*clks), GFP_KERNEL);
+ 
+ 	for (i = 0; i < soc_data->num_clocks - 1; i++) {
+ 		const struct en_clk_desc *desc = &soc_data->base_clks[i];
+@@ -922,9 +926,13 @@
+ 		struct en_clk *en_clk;
+ 		int err;
+ 
+-		en_clk = devm_kzalloc(dev, sizeof(*en_clk), GFP_KERNEL);
+-		if (!en_clk)
+-			return -ENOMEM;
++		if (clks) {
++			en_clk = &clks[i];
++		} else {
++			en_clk = devm_kzalloc(dev, sizeof(*en_clk), GFP_KERNEL);
++			if (!en_clk)
++				return -ENOMEM;
++		}
+ 
+ 		init.name = desc->name;
+ 
