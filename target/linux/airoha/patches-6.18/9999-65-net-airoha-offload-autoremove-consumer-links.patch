@@ -1,0 +1,46 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] net: airoha：在消费者解绑时回收卸载设备链接
+
+回移主线上游接受的设备链接修复。
+两个查找接口建立管理型链接，
+连接消费者与提供者。
+改用消费者自动移除标志，
+完整探测失败或解绑时由原设备核心清退。
+保留模块引用、错误处理及驱动依赖，
+原正常转发路径不变。
+更长寿命的既有链接仍遵从核心规则。
+本仓适配仅调整上下文，
+原两行代码修改完全相同。
+
+Link: https://github.com/torvalds/linux/commit/f3c90fdda1eae4766265e6d86b559c107285cfc6
+Fixes: 23290c7bc190 ("net: airoha: Introduce Airoha NPU support")
+Fixes: f45fc18b6de0 ("net: airoha: Add airoha_ppe_dev struct definition")
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+Reviewed-by: Lorenzo Bianconi <lorenzo@kernel.org>
+Link: https://patch.msgid.link/20261211014852.2956651-3-yyh94306@gmail.com
+Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+
+diff --git a/drivers/net/ethernet/airoha/airoha_npu.c b/drivers/net/ethernet/airoha/airoha_npu.c
+--- a/drivers/net/ethernet/airoha/airoha_npu.c
++++ b/drivers/net/ethernet/airoha/airoha_npu.c
+@@ -666,7 +666,7 @@
+ 		goto error_module_put;
+ 	}
+ 
+-	if (!device_link_add(dev, &pdev->dev, DL_FLAG_AUTOREMOVE_SUPPLIER)) {
++	if (!device_link_add(dev, &pdev->dev, DL_FLAG_AUTOREMOVE_CONSUMER)) {
+ 		dev_err(&pdev->dev,
+ 			"failed to create device link to consumer %s\n",
+ 			dev_name(dev));
+diff --git a/drivers/net/ethernet/airoha/airoha_ppe.c b/drivers/net/ethernet/airoha/airoha_ppe.c
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -2481,7 +2481,7 @@
+ 	if (!eth)
+ 		goto error_module_put;
+ 
+-	if (!device_link_add(dev, &pdev->dev, DL_FLAG_AUTOREMOVE_SUPPLIER)) {
++	if (!device_link_add(dev, &pdev->dev, DL_FLAG_AUTOREMOVE_CONSUMER)) {
+ 		dev_err(&pdev->dev,
+ 			"failed to create device link to consumer %s\n",
+ 			dev_name(dev));
