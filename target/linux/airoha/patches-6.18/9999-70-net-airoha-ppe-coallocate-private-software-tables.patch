@@ -1,0 +1,35 @@
+Subject: [PATCH] net: airoha: 合并 PPE 两个私有软件数组的分配
+
+两个数组具有相同的设备管理生命周期和条目数。
+合并为一次检查乘积的零分配，保留原分区地址。
+时间数组地址在原位置发布，硬件统计申请仍保持。
+固定配置的首分配阶梯不增，减少第二次软件申请。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_ppe.c b/drivers/net/ethernet/airoha/airoha_ppe.c
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -2532,8 +2532,9 @@
+ 	if (!ppe->foe)
+ 		return -ENOMEM;
+ 
+-	ppe->foe_flow = devm_kzalloc(eth->dev,
+-				     ppe_num_entries * sizeof(*ppe->foe_flow),
++	ppe->foe_flow = devm_kcalloc(eth->dev, ppe_num_entries,
++				     sizeof(*ppe->foe_flow) +
++				     sizeof(*ppe->foe_check_time),
+ 				     GFP_KERNEL);
+ 	if (!ppe->foe_flow)
+ 		return -ENOMEM;
+@@ -2548,11 +2549,7 @@
+ 			return -ENOMEM;
+ 	}
+ 
+-	ppe->foe_check_time = devm_kzalloc(eth->dev,
+-					   ppe_num_entries * sizeof(*ppe->foe_check_time),
+-					   GFP_KERNEL);
+-	if (!ppe->foe_check_time)
+-		return -ENOMEM;
++	ppe->foe_check_time = (u16 *)(ppe->foe_flow + ppe_num_entries);
+ 
+ 	err = airoha_ppe_flush_sram_entries(ppe);
+ 	if (err)
