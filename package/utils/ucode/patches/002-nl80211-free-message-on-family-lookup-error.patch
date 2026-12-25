@@ -1,0 +1,36 @@
+Subject: nl80211: 家族查询失败时释放尚未发送的消息
+
+订阅设置与普通请求均在家族查询前分配待发送消息。若查询失败，
+释放仍由本地持有的消息。错误优先级、缓存行为、请求解析及发送保持不变。
+
+diff --git a/lib/nl80211.c b/lib/nl80211.c
+--- a/lib/nl80211.c
++++ b/lib/nl80211.c
+@@ -2482,10 +2482,12 @@
+ 		err_return(NLE_NOMEM, NULL);
+ 
+ 	id = uc_nl_find_family_id("nlctrl");
+ 
+-	if (id < 0)
++	if (id < 0) {
++		nlmsg_free(msg);
+ 		err_return(-id, NULL);
++	}
+ 
+ 	genlmsg_put(msg, 0, 0, id, 0, 0, CTRL_CMD_GETFAMILY, 0);
+ 	nla_put_string(msg, CTRL_ATTR_FAMILY_NAME, family);
+ 
+@@ -3015,10 +3017,12 @@
+ 		id = uc_nl_find_family_id("nl80211");
+ 		st.spec = &nl80211_msg;
+ 	}
+ 
+-	if (id < 0)
++	if (id < 0) {
++		nlmsg_free(msg);
+ 		err_return(-id, NULL);
++	}
+ 
+ 	genlmsg_put(msg, 0, 0, id, 0, flagval, cid, 0);
+ 
+ 	if (!uc_nl_parse_attrs(msg, nlmsg_data(nlmsg_hdr(msg)), st.spec->attrs, st.spec->nattrs, vm, payload)) {

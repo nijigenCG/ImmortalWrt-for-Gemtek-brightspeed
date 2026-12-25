@@ -7,8 +7,8 @@
 'require rpc';
 
 const callLuciWirelessDevices = rpc.declare({
-	object: 'luci-rpc',
-	method: 'getWirelessDevices',
+	object: 'network.wireless',
+	method: 'status',
 	expect: { '': {} }
 });
 

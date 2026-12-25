@@ -1,0 +1,29 @@
+Subject: nl80211: 归还缓存的家族查询引用
+
+genl_ctrl_search_by_name() 返回调用者持有的引用。
+uc_nl_find_family_id() 只需家族 ID，读取后归还该引用。
+缓存所有权及原错误返回保持不变。
+
+diff --git a/lib/nl80211.c b/lib/nl80211.c
+--- a/lib/nl80211.c
++++ b/lib/nl80211.c
+@@ -2394,6 +2394,7 @@
+ uc_nl_find_family_id(const char *name)
+ {
+ 	struct genl_family *fam;
++	int id;
+ 
+ 	if (!nl80211_conn.cache && genl_ctrl_alloc_cache(nl80211_conn.sock, &nl80211_conn.cache))
+ 		return -NLE_NOMEM;
+@@ -2403,7 +2404,10 @@
+ 	if (!fam)
+ 		return -NLE_OBJ_NOTFOUND;
+ 
+-	return genl_family_get_id(fam);
++	id = genl_family_get_id(fam);
++	genl_family_put(fam);
++
++	return id;
+ }
+ 
+ static int

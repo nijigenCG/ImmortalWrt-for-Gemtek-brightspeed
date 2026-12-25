@@ -1,0 +1,26 @@
+主题：使用原 shell 变量整理固定长度的抖动采样窗口
+
+每次成功探测才追加一个数值。窗口已满时删除最早的一项，
+无需再调用一个 AWK 进程。探测命令、目标、间隔、样本计数、
+统计公式、输出及未连通时的处理保持原有逻辑。
+
+diff --git a/luci-app-airoha-npu/root/usr/libexec/npu-jitter-daemon b/luci-app-airoha-npu/root/usr/libexec/npu-jitter-daemon
+--- a/luci-app-airoha-npu/root/usr/libexec/npu-jitter-daemon
++++ b/luci-app-airoha-npu/root/usr/libexec/npu-jitter-daemon
+@@ -17,14 +17,12 @@
+ 	rtt=$(ping -c 1 -W 1 "$TARGET" 2>/dev/null | awk -F'/' '/min.*avg/{printf "%.2f", $5}')
+ 
+ 	if [ -n "$rtt" ]; then
+-		ping_values="$ping_values $rtt"
++		ping_values="${ping_values:+$ping_values }$rtt"
+ 		count=$((count + 1))
+ 
+ 		# Trim to window size
+ 		if [ "$count" -gt "$WINDOW" ]; then
+-			ping_values=$(echo "$ping_values" | awk '{
+-				for (i = NF - '"$WINDOW"' + 1; i <= NF; i++) printf $i " "
+-			}')
++			ping_values="${ping_values#* }"
+ 			count=$WINDOW
+ 		fi
+ 
