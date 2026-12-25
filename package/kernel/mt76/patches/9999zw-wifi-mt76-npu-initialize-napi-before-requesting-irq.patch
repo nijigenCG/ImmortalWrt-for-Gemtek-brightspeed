@@ -1,0 +1,30 @@
+Subject: wifi: mt76: NPU 先初始化 NAPI 再注册中断
+
+先建立尚未启用的 NAPI，再使中断处理函数可见。
+注册失败时删除该 NAPI，并恢复清理标记。
+保持原错误码、补槽、启用及中断协议。
+
+diff --git a/npu.c b/npu.c
+--- a/npu.c
++++ b/npu.c
+@@ -388,12 +388,16 @@
+ 		goto out;
+ 	}
+ 
++	netif_napi_add(dev->napi_dev, &dev->napi[qid], mt76_npu_rx_poll);
++
+ 	err = devm_request_irq(dev->dev, irq, mt76_npu_irq_handler,
+ 			       IRQF_SHARED, name, q);
+-	if (err)
+-		goto out;
+-
+-	netif_napi_add(dev->napi_dev, &dev->napi[qid], mt76_npu_rx_poll);
++	if (err) {
++		netif_napi_del(&dev->napi[qid]);
++		dev->napi[qid].dev = NULL;
++		goto out;
++	}
++
+ 	/* Only the NPU1 receive poller, before napi_enable(). */
+ 	if (qid == MT_RXQ_NPU1 && is_mt7996(dev)) {
+ 		WRITE_ONCE(dev->napi[qid].gro_flush_timeout, 20000UL);

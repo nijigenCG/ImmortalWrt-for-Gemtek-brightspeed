@@ -1,0 +1,21 @@
+Subject: wifi: mt76: mt7996: 最终停机时清理 RRO 后续归还的 RXWI
+
+通用 DMA 清理先清空 RXWI 缓存，现有非 WED RRO 页映射清理随后还会归还
+RXWI。仅在原最终停机分支中再次清空该缓存，保留原 RRO 条件、页映射
+清理、硬件停机和普通重置顺序。
+
+diff --git a/mt7996/init.c b/mt7996/init.c
+--- a/mt7996/init.c
++++ b/mt7996/init.c
+@@ -1297,8 +1297,10 @@
+ 	mt7996_tx_token_put(dev);
+ 	mt7996_dma_cleanup(dev);
+ 	if (mt7996_has_hwrro(dev) &&
+-	    !mtk_wed_device_active(&dev->mt76.mmio.wed))
++	    !mtk_wed_device_active(&dev->mt76.mmio.wed)) {
+ 		mt7996_rro_msdu_page_map_free(dev);
++		mt76_free_pending_rxwi(&dev->mt76);
++	}
+ 	tasklet_disable(&dev->mt76.irq_tasklet);
+ 	mt7996_wed_rro_free(dev);
+ }

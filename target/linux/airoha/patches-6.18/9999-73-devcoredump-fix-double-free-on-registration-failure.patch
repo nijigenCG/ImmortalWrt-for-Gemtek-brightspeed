@@ -1,0 +1,45 @@
+From de7625abe4e92f1fb0047ed5f163b2ecaba77e50 Mon Sep 17 00:00:00 2001
+From: Johan Hovold <johan@kernel.org>
+Date: Mon, 2 Nov 2026 09:25:36 +0100
+Subject: [PATCH] devcoredump: fix double free on device registration failure
+
+The device coredump class release function devcd_dev_release() puts the
+module reference and frees the data so just return after dropping the
+device reference on registration failures to avoid a module reference
+imbalance and double free.
+
+This issue was flagged by an LLM.
+
+回移到 XR1710G 固定 Linux 6.18.60：
+设备登记失败后，释放回调已拥有数据和模块引用。
+原设备引用释放后直接退出，避免重复归还。
+保留上游作者、提交、原签署及实际差异。
+正常登记、诊断内容、保护和时序不变。
+
+Fixes: 833c95456a70 ("device coredump: add new device coredump class")
+Cc: stable@vger.kernel.org	# 3.18
+Cc: Johannes Berg <johannes.berg@intel.com>
+Signed-off-by: Johan Hovold <johan@kernel.org>
+Link: https://patch.msgid.link/20261102082536.1275223-1-johan@kernel.org
+Signed-off-by: Danilo Krummrich <dakr@kernel.org>
+---
+ drivers/base/devcoredump.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/base/devcoredump.c b/drivers/base/devcoredump.c
+index 8bb1763083dd77..16e99ac926a747 100644
+--- a/drivers/base/devcoredump.c
++++ b/drivers/base/devcoredump.c
+@@ -433,10 +433,12 @@ void dev_coredumpm_timeout(struct device *dev, struct module *owner,
+ 	devcd->init_completed = true;
+ 	mutex_unlock(&devcd->mutex);
+ 	return;
++
+  put_device:
+ 	mutex_unlock(&devcd->mutex);
+ 	cancel_delayed_work_sync(&devcd->del_wk);
+ 	put_device(&devcd->devcd_dev);
++	return;
+ 
+  put_module:
+ 	module_put(owner);

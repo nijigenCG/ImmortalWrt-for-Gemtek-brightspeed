@@ -1,0 +1,39 @@
+Subject: wifi: mt76: mt7996: 补齐 PCI 探测失败时 HIF2 引用释放
+
+主 PCI 探测在设置中断前取得伴随 HIF2 设备的引用。某些主中断
+设置错误会跳过 HIF2 清理标签，导致引用泄漏。
+
+将 HIF2 引用释放放在通用设备释放标签，配平取得引用后的所有错误。
+探测成功、解绑、中断清理及 NPU 设置保持不变。
+
+diff --git a/mt7996/pci.c b/mt7996/pci.c
+--- a/mt7996/pci.c
++++ b/mt7996/pci.c
+@@ -181,7 +181,7 @@
+ 			ret = pci_alloc_irq_vectors(hif2_dev, 1, 1,
+ 						    PCI_IRQ_ALL_TYPES);
+ 			if (ret < 0)
+-				goto free_hif2;
++				goto free_main_irq;
+ 
+ 			dev->hif2->irq = hif2_dev->irq;
+ 			hif2_irq = dev->hif2->irq;
+@@ -214,9 +214,7 @@
+ 		else
+ 			pci_free_irq_vectors(hif2_dev);
+ 	}
+-free_hif2:
+-	if (dev->hif2)
+-		put_device(dev->hif2->dev);
++free_main_irq:
+ 	devm_free_irq(mdev->dev, irq, dev);
+ free_wed_or_irq_vector:
+ 	if (mtk_wed_device_active(&dev->mt76.mmio.wed))
+@@ -224,6 +222,7 @@
+ 	else
+ 		pci_free_irq_vectors(pdev);
+ free_device:
++	mt7996_put_hif2(hif2);
+ 	mt76_free_device(&dev->mt76);
+ 
+ 	return ret;

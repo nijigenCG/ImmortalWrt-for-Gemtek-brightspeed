@@ -1,0 +1,80 @@
+Subject: wifi: mt76: 在拆除 NPU RX NAPI 前释放所属中断
+
+仅记录已注册成功的 RX 队列中断及标识。
+在最终删除 NAPI 前撤销该队列的中断处理函数。
+未注册成功的队列、共享中断其他用户及重置不变。
+
+diff --git a/mt76.h b/mt76.h
+--- a/mt76.h
++++ b/mt76.h
+@@ -263,6 +263,10 @@
+ 	u8 buf_offset;
+ 	u16 flags;
+ 	u8 magic_cnt;
++#ifdef CONFIG_MT76_NPU
++	bool npu_irq_requested;
++	int npu_irq;
++#endif
+ 
+ 	__le16 *emi_cpu_idx;
+ 
+@@ -1730,6 +1734,7 @@
+ 			 struct sk_buff *skb, struct mt76_queue_buf *buf,
+ 			 void *txwi_ptr);
+ int mt76_npu_rx_queue_init(struct mt76_dev *dev, struct mt76_queue *q);
++void mt76_npu_rx_irq_release(struct mt76_dev *dev, struct mt76_queue *q);
+ int mt76_npu_fill_rx_queue(struct mt76_dev *dev, struct mt76_queue *q);
+ void mt76_npu_queue_cleanup(struct mt76_dev *dev, struct mt76_queue *q);
+ void mt76_npu_disable_irqs(struct mt76_dev *dev);
+@@ -1763,6 +1768,11 @@
+ 					 struct mt76_queue *q)
+ {
+ 	return 0;
++}
++
++static inline void mt76_npu_rx_irq_release(struct mt76_dev *dev,
++					   struct mt76_queue *q)
++{
+ }
+ 
+ static inline void mt76_npu_queue_cleanup(struct mt76_dev *dev,
+diff --git a/npu.c b/npu.c
+--- a/npu.c
++++ b/npu.c
+@@ -399,6 +399,9 @@
+ 		WRITE_ONCE(dev->napi[qid].gro_flush_timeout, 20000UL);
+ 		WRITE_ONCE(dev->napi[qid].defer_hard_irqs, 1);
+ 	}
++	q->npu_irq = irq;
++	q->npu_irq_requested = true;
++
+ 	mt76_npu_fill_rx_queue(dev, q);
+ 	napi_enable(&dev->napi[qid]);
+ out:
+@@ -407,6 +410,15 @@
+ 	return err;
+ }
+ EXPORT_SYMBOL_GPL(mt76_npu_rx_queue_init);
++
++void mt76_npu_rx_irq_release(struct mt76_dev *dev, struct mt76_queue *q)
++{
++	if (!q->npu_irq_requested)
++		return;
++
++	devm_free_irq(dev->dev, q->npu_irq, q);
++	q->npu_irq_requested = false;
++}
+ 
+ static int mt76_npu_setup_tc_block_cb(enum tc_setup_type type,
+ 				      void *type_data, void *cb_priv)
+diff --git a/dma.c b/dma.c
+--- a/dma.c
++++ b/dma.c
+@@ -1217,6 +1217,7 @@
+ 	mt76_for_each_q_rx(dev, i) {
+ 		struct mt76_queue *q = &dev->q_rx[i];
+ 
++		mt76_npu_rx_irq_release(dev, q);
+ 		if (dev->napi[i].dev)
+ 			netif_napi_del(&dev->napi[i]);
+ 		mt76_dma_rx_cleanup(dev, q);

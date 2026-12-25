@@ -1,0 +1,23 @@
+Subject: wifi: mt76: npu: 最终清理跳过从未初始化的 RX 队列
+
+设备最终清理时可能尚未建立两个 NPU RX 环。对于从未开始分配的环，
+不进入其队列清理锁：DMA 分配函数先初始化锁，再设置描述符数量。
+描述符数量非零不代表分配成功；所有这类环仍走原清理，包括空环及部分初始化环。
+
+diff --git a/npu.c b/npu.c
+--- a/npu.c
++++ b/npu.c
+@@ -622,8 +622,10 @@
+ 	if (ppe_dev)
+ 		airoha_ppe_put_dev(ppe_dev);
+ 
+ 	mutex_unlock(&dev->mutex);
+ 
+-	mt76_npu_queue_cleanup(dev, &dev->q_rx[MT_RXQ_NPU0]);
+-	mt76_npu_queue_cleanup(dev, &dev->q_rx[MT_RXQ_NPU1]);
+-}
++	if (dev->q_rx[MT_RXQ_NPU0].ndesc)
++		mt76_npu_queue_cleanup(dev, &dev->q_rx[MT_RXQ_NPU0]);
++	if (dev->q_rx[MT_RXQ_NPU1].ndesc)
++		mt76_npu_queue_cleanup(dev, &dev->q_rx[MT_RXQ_NPU1]);
++}

@@ -1,0 +1,42 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] net: airoha：释放 NPU 的 PPE 统计映射
+
+回移主线上游接受的统计资源修复。
+统计映射由 NPU 供应方设备管理。
+正常撤回以太网消费者时，供应方可能仍绑定。
+原 PPE 反初始化在撤销引用并等待
+原 RCU 读者之后执行。
+在其入口归还映射并清空指针，
+即使后续消息缓冲申请失败，
+也不遗留本次 CPU 映射。
+保留原错误值、消息流程，
+保留本仓统计初始化失败非致命行为。
+本仓适配仅调整上下文，原五行代码完全相同。
+
+Link: https://github.com/torvalds/linux/commit/2a4f53590464357b76e3d45847e41cda2f6bb87b
+Fixes: b81e0f2b58be ("net: airoha: Add FLOW_CLS_STATS callback support")
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+Link: https://patch.msgid.link/20261211014852.2956651-4-yyh94306@gmail.com
+Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+
+diff --git a/drivers/net/ethernet/airoha/airoha_npu.c b/drivers/net/ethernet/airoha/airoha_npu.c
+--- a/drivers/net/ethernet/airoha/airoha_npu.c
++++ b/drivers/net/ethernet/airoha/airoha_npu.c
+@@ -391,12 +391,17 @@
+ 
+ static int airoha_npu_ppe_deinit(struct airoha_npu *npu)
+ {
+ 	struct ppe_mbox_data *ppe_data;
+ 	int err;
+ 
++	if (npu->stats) {
++		devm_iounmap(npu->dev, npu->stats);
++		npu->stats = NULL;
++	}
++
+ 	ppe_data = kzalloc(sizeof(*ppe_data), GFP_KERNEL);
+ 	if (!ppe_data)
+ 		return -ENOMEM;
+ 
+ 	ppe_data->func_type = NPU_OP_SET;
+ 	ppe_data->func_id = PPE_FUNC_SET_WAIT_HWNAT_DEINIT;
