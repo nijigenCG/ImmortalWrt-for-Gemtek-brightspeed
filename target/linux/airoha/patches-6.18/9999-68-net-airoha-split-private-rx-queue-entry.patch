@@ -1,0 +1,68 @@
+Subject: [PATCH] net: airoha: 分离接收软件队列条目
+
+接收侧仅使用缓冲区指针、DMA 地址和长度。
+独立定义接收软件条目，保持原发送逻辑。
+ARM64 接收条目由 48 字节减至 24 字节。
+原硬件描述符、环容量不变。
+保留 DMA 操作及资源归属。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.h b/drivers/net/ethernet/airoha/airoha_eth.h
+--- a/drivers/net/ethernet/airoha/airoha_eth.h
++++ b/drivers/net/ethernet/airoha/airoha_eth.h
+@@ -193,6 +193,12 @@
+ 	AIROHA_DMA_MAP_PAGE,
+ };
+ 
++struct airoha_rx_queue_entry {
++	void *buf;
++	dma_addr_t dma_addr;
++	u16 dma_len;
++};
++
+ struct airoha_queue_entry {
+ 	union {
+ 		void *buf;
+@@ -211,7 +217,10 @@
+ 
+ 	/* protect concurrent queue accesses */
+ 	spinlock_t lock;
+-	struct airoha_queue_entry *entry;
++	union {
++		struct airoha_queue_entry *entry;
++		struct airoha_rx_queue_entry *rx_entry;
++	};
+ 	struct airoha_qdma_desc *desc;
+ 	u16 head;
+ 	u16 tail;
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -709,3 +709,3 @@
+ 	while (q->queued < q->ndesc - 1) {
+-		struct airoha_queue_entry *e = &q->entry[q->head];
++		struct airoha_rx_queue_entry *e = &q->rx_entry[q->head];
+ 		struct airoha_qdma_desc *desc = &q->desc[q->head];
+@@ -944,3 +944,3 @@
+ airoha_qdma_build_pon_control_skb(struct airoha_queue *q,
+-					  struct airoha_queue_entry *e,
++					  struct airoha_rx_queue_entry *e,
+ 					  struct net_device *netdev, unsigned int len)
+@@ -996,3 +996,3 @@
+ 	while (done < budget) {
+-		struct airoha_queue_entry *e = &q->entry[q->tail];
++		struct airoha_rx_queue_entry *e = &q->rx_entry[q->tail];
+ 		struct airoha_qdma_desc *desc = &q->desc[q->tail];
+@@ -1207,5 +1207,5 @@
+ 
+-	q->entry = devm_kzalloc(eth->dev, ndesc * sizeof(*q->entry),
+-				GFP_KERNEL);
+-	if (!q->entry)
++	q->rx_entry = devm_kzalloc(eth->dev, ndesc * sizeof(*q->rx_entry),
++				   GFP_KERNEL);
++	if (!q->rx_entry)
+ 		return -ENOMEM;
+@@ -1261,3 +1261,3 @@
+ 	while (q->queued) {
+-		struct airoha_queue_entry *e = &q->entry[q->tail];
++		struct airoha_rx_queue_entry *e = &q->rx_entry[q->tail];
+ 		struct airoha_qdma_desc *desc = &q->desc[q->tail];
