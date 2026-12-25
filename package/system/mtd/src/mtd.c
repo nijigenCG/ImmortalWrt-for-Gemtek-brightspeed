@@ -253,6 +253,8 @@ static int mtd_check(const char *mtd)
 
 	if (strchr(mtd, ':')) {
 		str = strdup(mtd);
+		if (!str)
+			return 0;
 		mtd = str;
 	}
 
@@ -264,8 +266,10 @@ static int mtd_check(const char *mtd)
 		}
 
 		fd = mtd_check_open(mtd, true);
-		if (fd < 0)
+		if (fd < 0) {
+			free(str);
 			return 0;
+		}
 
 		if (!buf)
 			buf = malloc(erasesize);
@@ -295,6 +299,10 @@ mtd_unlock(const char *mtd)
 
 	if (strchr(mtd, ':')) {
 		str = strdup(mtd);
+		if (!str) {
+			perror("strdup");
+			exit(1);
+		}
 		mtd = str;
 	}
 
@@ -557,6 +565,10 @@ next:
 
 	if (strchr(mtd, ':')) {
 		str = strdup(mtd);
+		if (!str) {
+			perror("strdup");
+			exit(1);
+		}
 		mtd = str;
 	}
 
