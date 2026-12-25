@@ -1,0 +1,60 @@
+Subject: [PATCH] 修复 MTD 卷私有资源清退
+
+三个独占字符串均申请成功后，
+才执行原初始化并将对象交给调用方。
+原失败路径归还当前私有资源。
+合法文件描述符零也需要关闭，
+负描述符无需关闭。
+
+---
+
+diff --git a/libfstools/mtd.c b/libfstools/mtd.c
+--- a/libfstools/mtd.c
++++ b/libfstools/mtd.c
+@@ -63,7 +63,7 @@
+ 
+ static void mtd_volume_close(struct mtd_volume *p)
+ {
+-	if (!p->fd)
++	if (p->fd < 0)
+ 		return;
+ 
+ 	close(p->fd);
+@@ -162,23 +162,35 @@
+ 
+ 	v = &p->v;
+ 	v->name = strdup(name);
++	if (!v->name)
++		goto err;
+ 	v->drv = &mtd_driver;
+ 	p->idx = atoi(idx);
+ 	p->fd = -1;
+ 
+ 	snprintf(buffer, sizeof(buffer), "/dev/mtdblock%s", idx);
+ 	v->blk = strdup(buffer);
++	if (!v->blk)
++		goto err;
+ 
+ 	snprintf(buffer, sizeof(buffer), "/dev/mtd%s", idx);
+ 	p->chr = strdup(buffer);
++	if (!p->chr)
++		goto err;
+ 
+ 	if (mtd_volume_load(p)) {
+ 		ULOG_ERR("reading %s failed\n", v->name);
+-		free(p);
+-		return NULL;
++		goto err;
+ 	}
+ 
+ 	return v;
++
++err:
++	free(p->chr);
++	free(v->blk);
++	free(v->name);
++	free(p);
++	return NULL;
+ }
+ 
+ static int mtd_volume_identify(struct volume *v)
