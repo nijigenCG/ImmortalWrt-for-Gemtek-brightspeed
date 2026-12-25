@@ -1,0 +1,26 @@
+mt76: 释放末槽已丢弃的未完成接收缓冲
+
+原判定丢弃末槽时，当前页归还，
+但同队列的未完成接收 skb 仍被保留。
+只在既定丢弃且末槽有私有 skb 时
+复用原释放方式，再进入原当前页归还。
+其余丢弃、预算、同步、队列操作不变。
+
+diff --git a/dma.c b/dma.c
+--- a/dma.c
++++ b/dma.c
+@@ -1046,8 +1046,13 @@
+ 			continue;
+ 		}
+ 
+-		if (drop)
++		if (drop) {
++			if (!more && q->rx_head) {
++				dev_kfree_skb(q->rx_head);
++				q->rx_head = NULL;
++			}
+ 			goto free_frag;
++		}
+ 
+ 		if (q->rx_head)
+ 			data_len = q->buf_size;

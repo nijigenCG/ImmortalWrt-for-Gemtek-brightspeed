@@ -1,0 +1,57 @@
+net: airoha: 返回 DSA 标签转换的头部写入准备错误
+
+MTK DSA 标签转换在头部不可写时调用现有 COW 接口。
+原负错误被转为无标签结果，
+发送前的标签准备没有完成。
+
+保留接口实际负错误，
+并在构建发送消息之前走原公共释放路径。
+普通无标签及已完成的标签结果保持原有值。
+不修改正常帧、过滤、DMA、队列锁或 PON 分支。
+
+---
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.c b/drivers/net/ethernet/airoha/airoha_eth.c
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -2981,12 +2981,13 @@
+ 	return queue < netdev->num_tx_queues ? queue : 0;
+ }
+ 
+-static u32 airoha_get_dsa_tag(struct sk_buff *skb, struct net_device *dev)
++static int airoha_get_dsa_tag(struct sk_buff *skb, struct net_device *dev)
+ {
+ #if IS_ENABLED(CONFIG_NET_DSA)
+ 	struct ethhdr *ehdr;
+ 	u8 xmit_tpid;
+ 	u16 tag;
++	int err;
+ 
+ 	if (!netdev_uses_dsa(dev))
+ 		return 0;
+@@ -2994,8 +2995,9 @@
+ 	if (dev->dsa_ptr->tag_ops->proto != DSA_TAG_PROTO_MTK)
+ 		return 0;
+ 
+-	if (skb_cow_head(skb, 0))
+-		return 0;
++	err = skb_cow_head(skb, 0);
++	if (err)
++		return err;
+ 
+ 	ehdr = (struct ethhdr *)skb->data;
+ 	tag = be16_to_cpu(ehdr->h_proto);
+@@ -3173,7 +3175,13 @@
+ 		 */
+ 		nboq = channel;
+ 	} else {
+-		tag = airoha_get_dsa_tag(skb, owner_netdev);
++		int ret = airoha_get_dsa_tag(skb, owner_netdev);
++
++		/* 头部不可写时，不继续进入发送描述符路径。 */
++		if (ret < 0)
++			goto error;
++
++		tag = ret;
+ 		msg0 = FIELD_PREP(QDMA_ETH_TXMSG_CHAN_MASK,
+ 				  qid / AIROHA_NUM_QOS_QUEUES) |
+ 		       FIELD_PREP(QDMA_ETH_TXMSG_QUEUE_MASK,

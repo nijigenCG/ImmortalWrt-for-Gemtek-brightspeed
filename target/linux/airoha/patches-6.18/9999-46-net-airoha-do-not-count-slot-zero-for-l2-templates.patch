@@ -1,0 +1,20 @@
+Subject: net: airoha: 将 L2 流模板初始化为未绑定
+
+L2 flower 规则是模板，子流拥有硬件槽并提供最后使用时间。
+模板本身初始为零，统计查询可能把槽 0 误认为该模板所有。
+
+首次绑定前，将模板初始化为与 L4 流相同的未绑定哨兵值。
+保留最后使用时间更新以及真正绑定到槽 0 的流的计数查询。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_ppe.c b/drivers/net/ethernet/airoha/airoha_ppe.c
+--- a/drivers/net/ethernet/airoha/airoha_ppe.c
++++ b/drivers/net/ethernet/airoha/airoha_ppe.c
+@@ -1749,6 +1749,8 @@
+ 	struct airoha_flow_table_entry *prev;
+ 
+ 	e->type = FLOW_TYPE_L2;
++	/* 只有子流拥有硬件槽。 */
++	e->hash = 0xffff;
+ 	prev = rhashtable_lookup_get_insert_fast(&ppe->l2_flows, &e->l2_node,
+ 						 airoha_l2_flow_table_params);
+ 	if (!prev)

@@ -1,0 +1,55 @@
+Subject: [PATCH] wifi: mt76: 校验 NPU RX 单槽报告的长度
+
+NPU RX 补槽保存有效数据长度。
+若完成描述符的单槽长度超过该值，
+就不交给 __skb_put 或 skb_add_rx_frag。
+保留确认、DMA 同步、正常接收与旧错误处理。
+归还已转交给 skb 的部分及剩余完成槽，
+维持原队列计数。
+
+---
+diff --git a/npu.c b/npu.c
+--- a/npu.c
++++ b/npu.c
+@@ -66,6 +66,25 @@
+ 		q->queued--;
+ 	}
+ 	spin_unlock_bh(&q->lock);
++}
++
++/* 只清理当前帧尚未转交给 skb 的完成槽。 */
++static int
++mt76_npu_drop_rx_slots(struct mt76_dev *dev, struct mt76_queue *q,
++		       int index, int count)
++{
++	while (count--) {
++		struct mt76_queue_entry *e = &q->entry[index];
++
++		dma_sync_single_for_cpu(dev->dma_dev, e->dma_addr[0],
++					e->dma_len[0],
++					page_pool_get_dma_dir(q->page_pool));
++		mt76_put_page_pool_buf(e->buf, false);
++		e->buf = NULL;
++		index = (index + 1) % q->ndesc;
++	}
++
++	return index;
+ }
+ 
+ static struct sk_buff *mt76_npu_dequeue(struct mt76_dev *dev,
+@@ -134,6 +153,15 @@
+ 		struct mt76_queue_entry *e = &q->entry[index];
+ 		u32 cur_ctrl = READ_ONCE(desc[index].ctrl);
+ 		int len = FIELD_GET(NPU_RX_DMA_DESC_CUR_LEN_MASK, cur_ctrl);
++
++		if (unlikely(len > e->dma_len[0])) {
++			if (skb)
++				dev_kfree_skb(skb);
++			q->tail = mt76_npu_drop_rx_slots(dev, q, index,
++						     nframes - i);
++			q->queued -= nframes;
++			return NULL;
++		}
+ 
+ 		dma_sync_single_for_cpu(dev->dma_dev, e->dma_addr[0],
+ 					e->dma_len[0],

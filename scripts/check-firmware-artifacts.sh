@@ -240,32 +240,32 @@ def check_squashfs_xz_no_bcj(sq: bytes) -> tuple[int, int]:
 
 def main() -> int:
     image, unsquashfs = sys.argv[1], sys.argv[2]
+    if not unsquashfs:
+        raise SystemExit("FAIL: 缺少 unsquashfs4 或 unsquashfs，无法验证 rootfs-1 根目录权限和属主")
     data = open(image, "rb").read()
     rootfs = find_fit_rootfs(data)
     streams, lzma2 = check_squashfs_xz_no_bcj(rootfs)
 
-    root_status = "skipped (unsquashfs4 not found)"
-    if unsquashfs:
-        fd, tmp_sq = tempfile.mkstemp(prefix="xr-check-rootfs-", suffix=".sq")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(rootfs)
-            out = subprocess.check_output([unsquashfs, "-lln", tmp_sq], text=True)
-            root_entry = None
-            for line in out.splitlines():
-                head, sep, item = line.partition("squashfs-root")
-                if sep and item == "":
-                    cols = head.split()
-                    root_entry = (cols[0], cols[1])
-                    break
-            if root_entry != ("drwxr-xr-x", "0/0"):
-                raise SystemExit(
-                    f"FAIL: rootfs-1 '/' mode/owner is {root_entry!r}, expected ('drwxr-xr-x', '0/0')"
-                )
-            root_status = f"root='/' {root_entry[0]} {root_entry[1]}"
-        finally:
-            if os.path.exists(tmp_sq):
-                os.unlink(tmp_sq)
+    fd, tmp_sq = tempfile.mkstemp(prefix="xr-check-rootfs-", suffix=".sq")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(rootfs)
+        out = subprocess.check_output([unsquashfs, "-lln", tmp_sq], text=True)
+        root_entry = None
+        for line in out.splitlines():
+            head, sep, item = line.partition("squashfs-root")
+            if sep and item == "":
+                cols = head.split()
+                root_entry = (cols[0], cols[1])
+                break
+        if root_entry != ("drwxr-xr-x", "0/0"):
+            raise SystemExit(
+                f"FAIL: rootfs-1 '/' mode/owner is {root_entry!r}, expected ('drwxr-xr-x', '0/0')"
+            )
+        root_status = f"root='/' {root_entry[0]} {root_entry[1]}"
+    finally:
+        if os.path.exists(tmp_sq):
+            os.unlink(tmp_sq)
 
     print(
         f"Rootfs gate PASS ({os.path.basename(image)}): "

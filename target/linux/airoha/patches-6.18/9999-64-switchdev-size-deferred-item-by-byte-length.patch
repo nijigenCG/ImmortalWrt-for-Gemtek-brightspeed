@@ -1,0 +1,19 @@
+Subject: [PATCH] switchdev: 按字节申请延迟事件对象容量
+
+延迟事件的三个调用传入完整对象的字节长度。
+保留原柔性数组对齐，使用可检查的字节容量加法，
+避免把字节长度再次乘以数组元素宽度。
+数据复制、引用、队列、锁及失败返回均保持原样。
+
+diff --git a/net/switchdev/switchdev.c b/net/switchdev/switchdev.c
+--- a/net/switchdev/switchdev.c
++++ b/net/switchdev/switchdev.c
+@@ -114,7 +114,7 @@
+ {
+ 	struct switchdev_deferred_item *dfitem;
+ 
+-	dfitem = kmalloc(struct_size(dfitem, data, data_len), GFP_ATOMIC);
++	dfitem = kmalloc(size_add(sizeof(*dfitem), data_len), GFP_ATOMIC);
+ 	if (!dfitem)
+ 		return -ENOMEM;
+ 	dfitem->dev = dev;
