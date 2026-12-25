@@ -1,0 +1,37 @@
+Subject: [PATCH] 保留 UBI 卷的名称和路径
+
+原名称引用的栈内存会在返回后失效。
+将名称和路径保留在私有卷对象内，
+仅在原读取成功后更新对应字段。
+保留原读取和失败返回，
+避免成功初始化后的另一次堆申请。
+
+---
+
+diff --git a/libfstools/ubi.c b/libfstools/ubi.c
+--- a/libfstools/ubi.c
++++ b/libfstools/ubi.c
+@@ -24,6 +24,8 @@
+ 	struct volume v;
+ 	int		ubi_num;
+ 	int		ubi_volid;
++	char		name[BUFLEN];
++	char		blk[BUFLEN];
+ };
+ 
+ static struct driver ubi_driver;
+@@ -59,10 +61,12 @@
+ 	if (read_uint_from_file(voldir, "data_bytes", &volsize))
+ 		return -1;
+ 
+-	v->name = volname;
++	memcpy(p->name, volname, strlen(volname) + 1);
++	memcpy(p->blk, voldev, strlen(voldev) + 1);
++	v->name = p->name;
+ 	v->type = UBIVOLUME;
+ 	v->size = volsize;
+-	v->blk = strdup(voldev);
++	v->blk = p->blk;
+ 
+ 	return 0;
+ }
