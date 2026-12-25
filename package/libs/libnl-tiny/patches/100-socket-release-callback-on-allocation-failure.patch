@@ -1,0 +1,25 @@
+修复套接字申请失败时遗漏回调引用归还
+
+两个调用者均先取得一次回调引用。
+私有构造函数申请对象失败时尚未移交，
+应归还本次已取得的引用。保留原成功路径
+及后续失败清理。
+
+---
+
+diff --git a/socket.c b/socket.c
+index 1429825..d97f8f3 100644
+--- a/socket.c
++++ b/socket.c
+@@ -72,8 +72,10 @@
+ 	struct nl_sock *sk;
+ 
+ 	sk = calloc(1, sizeof(*sk));
+-	if (!sk)
++	if (!sk) {
++		nl_cb_put(cb);
+ 		return NULL;
++	}
+ 
+ 	sk->s_fd = -1;
+ 	sk->s_cb = cb;
