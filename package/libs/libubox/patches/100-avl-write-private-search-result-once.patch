@@ -1,0 +1,36 @@
+Subject: [PATCH] libubox：仅保存最终的 AVL 私有查找结果
+
+查找各层仍按原顺序调用比较函数并访问同一节点。
+四个调用位置均以栈内私有整数接收最终比较值。
+只在递归结束时保存该值，避免途中多次写入。
+原比较函数、返回值、树结构和节点操作保持不变。
+
+---
+diff --git a/avl.c b/avl.c
+--- a/avl.c
++++ b/avl.c
+@@ -356,22 +356,16 @@
+   int diff;
+ 
+   diff = (*comp) (key, node->key, cmp_ptr);
+-  *cmp_result = diff;
+ 
+   if (diff < 0) {
+     if (node->left != NULL)
+       return avl_find_rec(node->left, key, comp, cmp_ptr, cmp_result);
+-
+-    return node;
+-  }
+-
+-  if (diff > 0) {
++  } else if (diff > 0) {
+     if (node->right != NULL)
+       return avl_find_rec(node->right, key, comp, cmp_ptr, cmp_result);
+-
+-    return node;
+   }
+ 
++  *cmp_result = diff;
+   return node;
+ }
+ 
