@@ -1,0 +1,28 @@
+Subject: net: pcs: airoha：批量分配 AN7581 私有字段对象
+
+在 probe 成功发布 PCS 提供者之前，
+字段描述对象只由本设备私有持有。
+优先使用已有批量分配接口，
+失败仍完整执行原逐字段路径。
+每组 138 个字段的正常 devres 分配由 139 次减至 2 次。
+连续字段块 4416 字节（不含 devres 元数据），
+内存压力下可能增加申请、回收和等待，
+不能保证故障时点或日志完全相同。
+字段表、掩码、原初始化和硬件访问均不变。
+
+diff --git a/drivers/net/pcs/airoha/pcs-an7581.c b/drivers/net/pcs/airoha/pcs-an7581.c
+--- a/drivers/net/pcs/airoha/pcs-an7581.c
++++ b/drivers/net/pcs/airoha/pcs-an7581.c
+@@ -3528,6 +3528,12 @@
+ 	if (!priv->pcs_ana_fields[index])
+ 		return -ENOMEM;
+ 
++	/* 优先批量分配，连续内存不足时仍走原逐字段路径。 */
++	if (!devm_regmap_field_bulk_alloc(dev, priv->pcs_ana,
++					  priv->pcs_ana_fields[index], fields,
++					  AN7581_PCS_FIELDS_MAX))
++		return 0;
++
+ 	for (i = 0; i < AN7581_PCS_FIELDS_MAX; i++) {
+ 		struct regmap_field *field;
+ 

@@ -1,0 +1,49 @@
+Subject: [PATCH] regmap: MMIO 初始化失败时归还私有上下文
+
+核心映射建立失败时，MMIO 包装函数仍持有
+已成功创建的私有上下文。复用原有释放函数
+归还它，保持原错误和成功路径。
+
+diff --git a/drivers/base/regmap/regmap-mmio.c b/drivers/base/regmap/regmap-mmio.c
+--- a/drivers/base/regmap/regmap-mmio.c
++++ b/drivers/base/regmap/regmap-mmio.c
+@@ -559,13 +559,18 @@
+ 				      const char *lock_name)
+ {
+ 	struct regmap_mmio_context *ctx;
++	struct regmap *map;
+ 
+ 	ctx = regmap_mmio_gen_context(dev, clk_id, regs, config);
+ 	if (IS_ERR(ctx))
+ 		return ERR_CAST(ctx);
+ 
+-	return __regmap_init(dev, &regmap_mmio, ctx, config,
++	map = __regmap_init(dev, &regmap_mmio, ctx, config,
+ 			     lock_key, lock_name);
++	if (IS_ERR(map))
++		regmap_mmio_free_context(ctx);
++
++	return map;
+ }
+ EXPORT_SYMBOL_GPL(__regmap_init_mmio_clk);
+ 
+@@ -577,13 +582,18 @@
+ 					   const char *lock_name)
+ {
+ 	struct regmap_mmio_context *ctx;
++	struct regmap *map;
+ 
+ 	ctx = regmap_mmio_gen_context(dev, clk_id, regs, config);
+ 	if (IS_ERR(ctx))
+ 		return ERR_CAST(ctx);
+ 
+-	return __devm_regmap_init(dev, &regmap_mmio, ctx, config,
++	map = __devm_regmap_init(dev, &regmap_mmio, ctx, config,
+ 				  lock_key, lock_name);
++	if (IS_ERR(map))
++		regmap_mmio_free_context(ctx);
++
++	return map;
+ }
+ EXPORT_SYMBOL_GPL(__devm_regmap_init_mmio_clk);
+ 
