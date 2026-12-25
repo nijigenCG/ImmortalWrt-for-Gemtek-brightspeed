@@ -1,0 +1,117 @@
+Subject: [PATCH] rtl826x-firmware: 传播宿主生成器的输出错误
+
+检查文件打开及数据库初始化结果。
+检查生成过程、写入与关闭结果。
+生成失败时停止构建。
+关闭已打开文件并归还私有数据库。
+保留原成功输出顺序、字节序、记录内容及硬件数据表。
+不删除已有文件，也不保证失败后没有部分输出文件。
+
+diff --git a/phy_patch.c b/phy_patch.c
+--- a/phy_patch.c
++++ b/phy_patch.c
+@@ -104,57 +104,46 @@
+ 	return 0;
+ }
+ 
+-void rtl8261n()
++static int generate_patch(const char *name, const char *filename,
++			  int (*db_init)(struct phy_device *,
++					 rt_phy_patch_db_t **))
+ {
+-	printf("rtl8261n\n");
+-	struct phy_device *phydev = malloc(sizeof(struct phy_device));
+-	phydev->f = fopen("rtl8261n.bin", "wb");
++	struct phy_device phydev = { 0 };
++	int ret;
+ 
+-	phy_patch_rtl8261n_db_init(phydev, &phydev->patch);
++	printf("%s\n", name);
++	phydev.f = fopen(filename, "wb");
++	if (!phydev.f)
++		return -EIO;
+ 
+-	phy_patch(phydev);
++	ret = db_init(&phydev, &phydev.patch);
++	if (!ret)
++		ret = phy_patch(&phydev);
+ 
+-	fclose(phydev->f);
+-	free(phydev->patch);
+-	free(phydev);
++	if (ferror(phydev.f) && !ret)
++		ret = -EIO;
++	if (fclose(phydev.f) && !ret)
++		ret = -EIO;
++
++	free(phydev.patch);
++	return ret;
+ }
+ 
+-// initialize chip in low power consumption mode and supported max cable length will downgrade to 50M
+-void rtl8261n_lp()
++int main(void)
+ {
+-	printf("rtl8261n_lp\n");
+-	struct phy_device *phydev = malloc(sizeof(struct phy_device));
+-	phydev->f = fopen("rtl8261n_lp.bin", "wb");
++	if (generate_patch("rtl8261n", "rtl8261n.bin",
++			   phy_patch_rtl8261n_db_init))
++		return EXIT_FAILURE;
+ 
+-	phy_patch_rtl8261n_lp_db_init(phydev, &phydev->patch);
++	// initialize chip in low power consumption mode and supported
++	// max cable length will downgrade to 50M
++	if (generate_patch("rtl8261n_lp", "rtl8261n_lp.bin",
++			   phy_patch_rtl8261n_lp_db_init))
++		return EXIT_FAILURE;
+ 
+-	phy_patch(phydev);
++	if (generate_patch("rtl8264b", "rtl8264b.bin",
++			   phy_patch_rtl8264b_db_init))
++		return EXIT_FAILURE;
+ 
+-	fclose(phydev->f);
+-	free(phydev->patch);
+-	free(phydev);
++	return EXIT_SUCCESS;
+ }
+-
+-void rtl8264b()
+-{
+-	printf("rtl8264b\n");
+-	struct phy_device *phydev = malloc(sizeof(struct phy_device));
+-	phydev->f = fopen("rtl8264b.bin", "wb");
+-
+-	phy_patch_rtl8264b_db_init(phydev, &phydev->patch);
+-
+-	phy_patch(phydev);
+-
+-	fclose(phydev->f);
+-	free(phydev->patch);
+-	free(phydev);
+-}
+-
+-int main()
+-{
+-	rtl8261n();
+-	rtl8261n_lp();
+-	rtl8264b();
+-
+-	return 0;
+-}
+diff --git a/rtl8261n_rtl8264b.c b/rtl8261n_rtl8264b.c
+--- a/rtl8261n_rtl8264b.c
++++ b/rtl8261n_rtl8264b.c
+@@ -12,7 +12,10 @@
+ 
+ static int phy_patch_rtl826x_op(struct phy_device *phydev, rtk_hwpatch_mainline_t *pPatch_data)
+ {
+-	fwrite(pPatch_data, 1, sizeof(rtk_hwpatch_mainline_t), phydev->f);
++	if (fwrite(pPatch_data, 1, sizeof(rtk_hwpatch_mainline_t), phydev->f) !=
++	    sizeof(rtk_hwpatch_mainline_t))
++		return -EIO;
++
+ 	return 0;
+ }
+ 
