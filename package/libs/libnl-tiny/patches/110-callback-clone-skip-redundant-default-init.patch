@@ -1,0 +1,21 @@
+减少回调私有副本构造时的重复初始化
+
+原默认初始化在完整复制前全部被覆盖。
+使用同尺寸零分配，保留原完整对象复制及引用值。
+不改变公开回调配置函数或任何回调内容。
+
+---
+
+diff --git a/handlers.c b/handlers.c
+index 12ebda5..dd8d91b 100644
+--- a/handlers.c
++++ b/handlers.c
+@@ -78,7 +78,7 @@
+ {
+ 	struct nl_cb *cb;
+ 	
+-	cb = nl_cb_alloc(NL_CB_DEFAULT);
++	cb = calloc(1, sizeof(*cb));
+ 	if (!cb)
+ 		return NULL;
+ 
