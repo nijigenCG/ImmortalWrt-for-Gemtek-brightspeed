@@ -1,0 +1,44 @@
+Subject: [PATCH] net: dsa: 为主机 FDB 释放工作项使用专用私有类型
+
+该专用异步工作只使用 work、设备指针、地址和 VID。
+保留原申请标志、初始化、数据、调度及归还流程。
+独立类型减少未使用的通用事件字段与申请长度。
+通用事件工作项及其所有使用者不变。
+
+diff --git a/net/dsa/user.c b/net/dsa/user.c
+--- a/net/dsa/user.c
++++ b/net/dsa/user.c
+@@ -44,6 +44,13 @@
+ 	bool host_addr;
+ 	bool sync;
+ 	bool replay;
++};
++
++struct dsa_bridge_host_fdb_release_work {
++	struct work_struct work;
++	struct net_device *dev;
++	unsigned char addr[ETH_ALEN];
++	u16 vid;
+ };
+ 
+ enum dsa_standalone_event {
+@@ -3765,8 +3772,8 @@
+  */
+ static void dsa_user_bridge_host_fdb_release_work(struct work_struct *work)
+ {
+-	struct dsa_switchdev_event_work *switchdev_work =
+-		container_of(work, struct dsa_switchdev_event_work, work);
++	struct dsa_bridge_host_fdb_release_work *switchdev_work =
++		container_of(work, struct dsa_bridge_host_fdb_release_work, work);
+ 	struct dsa_port *dp = dsa_user_to_port(switchdev_work->dev);
+ 	const unsigned char *addr = switchdev_work->addr;
+ 	const struct dsa_bridge *bridge = READ_ONCE(dp->bridge);
+@@ -3789,7 +3796,7 @@
+ static int dsa_user_bridge_host_fdb_release(struct net_device *dev,
+ 					    const unsigned char *addr, u16 vid)
+ {
+-	struct dsa_switchdev_event_work *switchdev_work;
++	struct dsa_bridge_host_fdb_release_work *switchdev_work;
+ 
+ 	switchdev_work = kzalloc_obj(*switchdev_work, GFP_ATOMIC);
+ 	if (!switchdev_work)
