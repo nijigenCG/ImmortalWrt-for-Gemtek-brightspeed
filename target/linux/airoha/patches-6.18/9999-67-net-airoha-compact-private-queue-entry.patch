@@ -1,0 +1,32 @@
+Subject: [PATCH] net: airoha: 压紧软件队列条目布局
+
+将类型字段移出发送侧匿名联合体，
+和长度字段排在一起。
+保持原字段类型及其他成员偏移，
+仅缩小软件条目的步长。
+ARM64 布局由 48 字节减至 40 字节；硬件描述符不变。
+不改原队列容量、DMA 操作、标记或任何收发处理。
+
+diff --git a/drivers/net/ethernet/airoha/airoha_eth.h b/drivers/net/ethernet/airoha/airoha_eth.h
+--- a/drivers/net/ethernet/airoha/airoha_eth.h
++++ b/drivers/net/ethernet/airoha/airoha_eth.h
+@@ -196,17 +196,17 @@
+ struct airoha_queue_entry {
+ 	union {
+ 		void *buf;
+ 		struct {
+ 			struct list_head list;
+ 			struct sk_buff *skb;
+-			enum airoha_dma_map_type dma_type;
+ 		};
+ 	};
++	enum airoha_dma_map_type dma_type;
++	u16 dma_len;
+ 	dma_addr_t dma_addr;
+-	u16 dma_len;
+ };
+ 
+ struct airoha_queue {
+ 	struct airoha_qdma *qdma;
+ 
+ 	/* protect concurrent queue accesses */
