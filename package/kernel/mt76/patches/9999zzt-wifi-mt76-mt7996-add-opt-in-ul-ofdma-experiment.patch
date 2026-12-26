@@ -1,0 +1,39 @@
+Subject: wifi: mt76: mt7996: 新增默认关闭的上行 OFDMA 实验选项
+
+MediaTek 公开主机源码使用相同 STA_REC_MURU 字段，
+独立表示上行 OFDMA。主线从引入 MURU 起未开启此字段。
+仅为具备 HE 能力的 MT7996 AP 站点记录增加可选实验。
+加载时选定，默认关闭；不改变下行 OFDMA、上行 MU-MIMO、
+能力信息、已有站点记录更新和发送回执。
+
+仅用于多客户端上行性能验证。未确认此板固件启用行为
+或实际吞吐，不宣称修复已知回归。
+
+Link: https://github.com/mediatek/softmac_mt76/tree/d56a84319220a8e7c1d5f10cda5fdc0e64d47fe2
+Link: https://github.com/mediatek/softmac_mt76/tree/f0b4555f0e447b6c3282ba608b033ee51a10e25a
+---
+diff --git a/mt7996/mcu.c b/mt7996/mcu.c
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -112,6 +112,10 @@
+ module_param(dl_ofdma, bool, 0644);
+ MODULE_PARM_DESC(dl_ofdma, "Enable downlink OFDMA for new station records on all radios");
+ 
++static bool ul_ofdma;
++module_param(ul_ofdma, bool, 0444);
++MODULE_PARM_DESC(ul_ofdma, "Enable experimental uplink OFDMA for MT7996 AP HE station records");
++
+ static u8
+ mt7996_mcu_get_sta_nss(u16 mcs_map)
+ {
+@@ -1981,6 +1985,10 @@
+ 
+ 	if (!link_sta->he_cap.has_he)
+ 		return;
++
++	if (READ_ONCE(ul_ofdma) && is_mt7996(&dev->mt76) &&
++	    link_conf->vif->type == NL80211_IFTYPE_AP && link_conf->he_support)
++		muru->cfg.ofdma_ul_en = true;
+ 
+ 	muru->mimo_dl.partial_bw_dl_mimo =
+ 		HE_PHY(CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO, elem->phy_cap_info[6]);
