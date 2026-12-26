@@ -43,7 +43,7 @@ This second surgical upstream `openwrt/mt76` batch backports four low-risk safet
 - **6 GHz 320 MHz zero-regression (`-P 8 -O 2`, OnePlus 13 ↔ 10 GbE `fnOS`)**:
   - `DL -P 8 (20s)`: **`3287.0 Mbps`** (`1s 2899..3474 Mbps`, `retx = 524`, matching fresh-boot Slot A `ce0bee53` `3329.7 Mbps` within `-1.28%`); concurrent `TOS 0xb8` Ping `45/45` (`0%` loss, `p50 10.6 / p95 23.4 / max 30.6 ms`, `0 >50 ms`).
   - `UL -P 8 (15s)`: **`2192.79 Mbps`** (`1s 1837..2832 Mbps`, `retx = 126`); concurrent `TOS 0xb8` Ping `45/45` (`0%` loss, `p50 9.49 / p95 17.6 / max 18.6 ms`, `0 >50 ms`).
-- **Companion `9999b` A/B/A & NPU RX DMA trace (`Q01/Q02` follow-up)**: Live `devmem` register sniping (`0x1ec0d030/038/198/19c`) plus zero-reboot Slot B A/B/A toggling (`A1 ON → B1 OFF → A2 ON → B2 both OFF`) showed `ICMP 0x00` `p95` remained `215 / 221 / 218 / 215 ms` (`>100 ms`: `8/45`, `25/45`, `21/45`, `20/45`) with `NPU1` IRQs rising `+28%` when `9999b` was disabled, supporting retention of `9999b`. `ICMP 0x00`, `ICMP 0xb8`, `UDP`, and unbound `TCP` shared `q=20 / srcp=23 / crsn=14` DMA metadata, which alone does not pinpoint where the 200 ms wait occurs (non-Qualcomm client check remains pending).
+- **Companion `9999b` A/B/A & NPU RX DMA trace (`Q01/Q02` follow-up)**: Live `devmem` register sniping (`0x1ec0d030/038/198/19c`) plus zero-reboot Slot B A/B/A toggling (`A1 ON → B1 OFF → A2 ON → B2 both OFF`) showed `ICMP 0x00` `p95` remained `215 / 221 / 218 / 215 ms` (`>100 ms`: `8/45`, `25/45`, `21/45`, `20/45`) with `NPU1` IRQs rising `+28%` when `9999b` was disabled, supporting retention of `9999b`. `ICMP 0x00`, `ICMP 0xb8`, `UDP`, and unbound `TCP` shared `q=20 / srcp=23 / crsn=14` DMA metadata, which alone does not pinpoint where the 200 ms wait occurs.
 
 ---
 
