@@ -59,30 +59,56 @@ Every change is isolated, trial-booted on the spare A/B slot, hardware-verified,
 
 ## Flashing & Pure-AP Setup
 
+> **Before You Flash**
+> 1. Both image types target devices **already running UBI 2.0 OpenWrt / ImmortalWrt** (`ubi` at `0x00700000`, `439 MiB`). **Do not** upload `.itb` or `.tar` directly in stock Brightspeed/Gemtek factory firmware UI.
+> 2. **Never mix single-slot and dual-slot images**:
+>    - Devices running [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) must **only** flash signed `*-xr1710g-ab1.tar` bundles via LuCI or `xr-ab` (**never** run single-slot `sysupgrade` on an A/B device).
+>    - Devices on stock/community single-slot U-Boot must **only** flash `*-squashfs-sysupgrade.itb`. To migrate from single-slot to dual-slot A/B (requires initial backup of `mtd0..3`, `factory`, `provisioning`; never modify `mtd0..2`), follow [`XR1710G-AB-Uboot/docs/INSTALL.md`](https://github.com/nijigenCG/XR1710G-AB-Uboot/blob/main/docs/INSTALL.md).
+
 ### 1. Flashing Firmware
 
-#### Option A: Dual-Slot A/B U-Boot (`XR1710G-AB-Uboot v1.0.0`, Recommended)
-Upload the signed bundle (`*-ab1.tar`) to `/tmp/`. Trial mode arms the hardware watchdog so an unconfirmed slot automatically rolls back on failure:
-```sh
-xr-ab status
-xr-ab verify /tmp/immortalwrt-*-xr1710g-ab1.tar
-xr-ab stage --mode trial /tmp/immortalwrt-*-xr1710g-ab1.tar
-reboot
-# After confirming network and Wi-Fi on the new slot:
-xr-ab confirm
-```
+#### Option A: Dual-Slot A/B U-Boot (Recommended, Auto-Rollback)
+
+Verify `SHA256SUMS` locally after downloading `*-xr1710g-ab1.tar`, then upgrade via LuCI or SSH:
+
+- **Method 1: LuCI Web UI (Recommended)**
+  1. Open **System → A/B Dual-Slot Upgrade**.
+  2. Keep the default **60s health auto-confirm / auto-rollback** policy and config preservation, upload `*-xr1710g-ab1.tar`, verify the target slot & SHA-256, and confirm reboot. The new slot auto-confirms after 60s of passing all 6 health checks (mounts, tri-band Wi-Fi, NPU, uplink, SSH, LuCI), or rolls back automatically via watchdog on failure.
+
+- **Method 2: SSH (`xr-ab`)**
+  Upload `*-xr1710g-ab1.tar` to `/tmp/` (**bundle path first, flags after**):
+  ```sh
+  xr-ab status
+  xr-ab verify /tmp/immortalwrt-*-xr1710g-ab1.tar
+  # Auto-confirm after 60s healthy boot (recommended):
+  xr-ab stage /tmp/immortalwrt-*-xr1710g-ab1.tar --mode auto --keep-config 1
+  xr-ab reboot
+
+  # Or manual trial mode: use --mode trial, then after verification run:
+  # xr-ab confirm     # (or xr-ab rollback)
+  ```
+  > **Note**: If the current boot started in `--mode trial` and was confirmed via `xr-ab confirm`, reboot once into the confirmed slot before staging another upgrade. If both slots ever fail to boot, U-Boot falls back to **R1 Web Rescue** (connect PC directly to **LAN3**, set static IP `192.168.255.2/24`, visit `http://192.168.255.1/` or run `xr1710g-rescue.sh/.ps1`).
 
 #### Option B: Stock / Community Single-Slot U-Boot (`sysupgrade`)
-Standard `gemtek,xr1710g`, `YYH` (`gemtek,xr1710g-ubi`), and `xmiqz` LEDE share the identical SPI-NAND UBI 2.0 layout (`ubi` at `0x00700000`, `439 MiB`):
-- **Upgrade within this series**: `sysupgrade -v /tmp/<image>.itb`
-- **Cross-flash from YYH / LEDE (clean config recommended)**:
+
+Standard `gemtek,xr1710g`, `YYH` (`gemtek,xr1710g-ubi`), and `xmiqz` LEDE share the identical SPI-NAND UBI 2.0 layout. Upload `*-squashfs-sysupgrade.itb` to `/tmp/` and validate first:
+```sh
+sha256sum /tmp/immortalwrt-*-squashfs-sysupgrade.itb
+sysupgrade -T /tmp/immortalwrt-*-squashfs-sysupgrade.itb
+```
+- **Upgrade within this series (keep Pure-AP config)**: upload in LuCI (`System → Backup / Flash Firmware`) or run:
   ```sh
+  sysupgrade -v /tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
+  ```
+- **Cross-flash from YYH / LEDE (clean config recommended to avoid router-config conflicts)**:
+  ```sh
+  sysupgrade -b /tmp/old-config-backup.tar.gz
   sysupgrade -F -v -n /tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
   ```
 
 ### 2. First-Boot Onboarding (4-Port L2 Pure AP)
 
-Because `dnsmasq` and `odhcpd` are omitted by design, **no DHCP server runs on first boot**:
+Because `dnsmasq` and `odhcpd` are omitted by design, **no DHCP server runs on first boot** (`sysupgrade -n` or `--keep-config 0`):
 
 | Item | Fresh Install Default |
 | :--- | :--- |
@@ -92,27 +118,29 @@ Because `dnsmasq` and `odhcpd` are omitted by design, **no DHCP server runs on f
 
 1. Assign a static IP (`192.168.50.10 / 255.255.255.0`) on your PC/phone and connect to `lan2`–`lan4` or default Wi-Fi.
 2. Bridge all 4 ports (`wan`, `lan2`, `lan3`, `lan4`) into `br-lan` and move `lan` onto your main router's subnet (example: router `192.168.3.1`, AP `192.168.3.4/24`):
-   ```sh
-   passwd
-   uci -q del_list network.@device[0].ports='wan'
-   uci add_list network.@device[0].ports='wan'
-   uci -q delete network.wan
-   uci -q delete network.wan6
-   uci set network.lan.proto='static'
-   uci -q delete network.lan.ipaddr
-   uci add_list network.lan.ipaddr='192.168.3.4/24'
-   uci -q delete network.lan.netmask
-   uci set network.lan.gateway='192.168.3.1'
-   uci -q delete network.lan.dns
-   uci add_list network.lan.dns='192.168.3.1'
-   uci commit network && /etc/init.d/network restart
-   ```
-   *(Or set `network.lan.proto='dhcp'` and delete `ipaddr/netmask/gateway/dns` for DHCP management.)*
-3. Update Wi-Fi SSIDs/passphrases in LuCI (`Network → Wireless`, keeping 5G/6G TX Beamformer disabled), switch your PC back to DHCP, and plug either 10GbE port into your upstream router/switch.
+   - **LuCI**: open `http://192.168.50.1` (blank password) → `System → Administration` (set `root` password) → `Network → Interfaces` (delete `wan` & `wan6`) → `Devices` (edit `br-lan` and add `wan`) → edit `lan` to a static IP on your main router's subnet (with gateway/DNS) or DHCP client, then save & apply.
+   - **SSH** (`ssh root@192.168.50.1`):
+     ```sh
+     passwd
+     uci -q del_list network.@device[0].ports='wan'
+     uci add_list network.@device[0].ports='wan'
+     uci -q delete network.wan
+     uci -q delete network.wan6
+     uci set network.lan.proto='static'
+     uci set network.lan.ipaddr='192.168.3.4/24'
+     uci -q delete network.lan.netmask
+     uci set network.lan.gateway='192.168.3.1'
+     uci -q delete network.lan.dns
+     uci add_list network.lan.dns='192.168.3.1'
+     uci set network.lan.delegate='0'
+     uci commit network && /etc/init.d/network restart
+     ```
+     *(Or set `network.lan.proto='dhcp'` and delete `ipaddr/netmask/gateway/dns` for DHCP management.)*
+3. Update Wi-Fi SSIDs/passphrases in LuCI (`Network → Wireless`, keeping 5G/6G TX Beamformer disabled), switch your PC back to DHCP, and plug either 10GbE port (`wan` or `lan2`) into your upstream router/switch.
 
 **Quick Post-Setup Verification**:
 ```sh
-ethtool lan2 | grep -E 'Speed|Link detected'          # Expect 10000Mb/s Full
+ethtool lan2 | grep -E 'Speed|Link detected'          # Or ethtool wan if uplinked on wan; expect 10000Mb/s Full
 iw dev phy0.2-ap0 info | grep -E 'channel|txpower'    # Expect 320 MHz / 30 dBm
 wc -l /sys/kernel/debug/ppe/bind                      # Expect > 0 under active traffic
 ```

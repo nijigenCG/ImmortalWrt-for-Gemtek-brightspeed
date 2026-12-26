@@ -59,30 +59,58 @@
 
 ## 刷机与快速上线指南
 
+> **刷前须知（必读）**
+> 1. 本仓库固件面向**已切换至 UBI 2.0 布局（`ubi` 起始 `0x00700000`、大小 `439 MiB`）的 OpenWrt / ImmortalWrt 环境**；**请勿**在 Brightspeed / Gemtek 原厂系统网页直接上传 `.itb` 或 `.tar`。
+> 2. **单槽与双槽固件严禁混刷**：
+>    - 已刷入双槽 A/B U-Boot（[`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0)）的设备，**只能**刷双槽签名包 `*-xr1710g-ab1.tar`（通过 LuCI A/B 页面或 `xr-ab`），**禁止**使用单槽 `sysupgrade` 刷 `.itb`。
+>    - 仍为原版/社区单槽 U-Boot 的设备，**只能**刷单槽 `*-sysupgrade.itb`。如需从单槽迁移至双槽 A/B（需首次备份 `mtd0..3`、`factory`、`provisioning`，严禁改动 `mtd0..2`），请按 [`XR1710G-AB-Uboot/docs/INSTALL.md`](https://github.com/nijigenCG/XR1710G-AB-Uboot/blob/main/docs/INSTALL.md) 操作。
+
 ### 1. 升级 / 刷入固件
 
-#### 情况 A：已刷入双槽 A/B U-Boot（`XR1710G-AB-Uboot v1.0.0`，推荐）
-上传双槽签名包（`*-ab1.tar`）至 `/tmp/`，通过 `xr-ab` 试运行，**若新槽异常未确认，硬件看门狗会自动回滚原槽**：
-```sh
-xr-ab status                                        # 查看当前活动槽位与健康状态
-xr-ab verify /tmp/immortalwrt-*-xr1710g-ab1.tar     # 校验 Ed25519 签名与镜像完整性
-xr-ab stage --mode trial /tmp/immortalwrt-*-xr1710g-ab1.tar
-reboot
-# 重启进入新槽验证网络/Wi-Fi 正常后执行转正：
-xr-ab confirm
-```
+#### 情况 A：已安装双槽 A/B U-Boot（推荐，免串口自动回滚）
+
+下载最新 `*-xr1710g-ab1.tar` 并先在电脑核对 `SHA256SUMS`，随后任选以下一种方式升级：
+
+- **方式 1：LuCI 网页一键升级（推荐）**
+  1. 进入 LuCI **系统 → A/B Dual-Slot Upgrade**。
+  2. 保持默认策略（**健康满 60 秒自动转正，异常自动回滚**）与保留配置选项，上传签名包 `*-xr1710g-ab1.tar` 并校验。
+  3. 弹窗核对目标槽位、版本与 SHA-256 后点击确认刷写非活动槽并重启。新槽连续通过 6 项健康检查（挂载、三频转发、NPU、有线上联、SSH、LuCI）满 60 秒即自动转正；若异常则看门狗自动回滚原槽。
+
+- **方式 2：SSH 命令行（`xr-ab`）**
+  上传 `*-xr1710g-ab1.tar` 到设备 `/tmp/` 后执行（注意：**升级包路径在前，选项在后**）：
+  ```sh
+  xr-ab status                                                            # 查看当前活动槽位与健康状态
+  xr-ab verify /tmp/immortalwrt-*-xr1710g-ab1.tar                         # 校验 Ed25519 签名与 FIT/DTB
+  # 自动转正（推荐，60 秒健康全绿自动转正，异常自动回滚）：
+  xr-ab stage /tmp/immortalwrt-*-xr1710g-ab1.tar --mode auto --keep-config 1
+  xr-ab reboot
+
+  # 如需手动验收转正，将 --mode auto 改为 --mode trial，重启验证后执行：
+  # xr-ab confirm     # 确认转正（或 xr-ab rollback 立即回滚）
+  ```
+  > **注意**：若当前启动是由 `--mode trial` 手动 `xr-ab confirm` 转正的，需重启一次进入已确认槽位后再执行下一次 `xr-ab stage`。若极端情况下双槽均无法启动，U-Boot 会自动进入 **R1 Web 救援**（网线直连 **LAN3**，电脑设静态 IP `192.168.255.2/24`，访问 `http://192.168.255.1/` 或运行 `xr1710g-rescue.sh/.ps1`）。
 
 #### 情况 B：原版 / 社区单槽 U-Boot（`sysupgrade`）
-本固件与原厂/社区 `gemtek,xr1710g`、`YYH` (`gemtek,xr1710g-ubi`)、`xmiqz` LEDE 使用完全一致的 SPI-NAND UBI 2.0 布局（`ubi` 起始 `0x00700000`，大小 `439 MiB`）：
-- **同系列升级（保留 Pure-AP 配置）**：在 LuCI 或 SSH 执行 `sysupgrade -v /tmp/<固件>.itb`。
-- **从 YYH / LEDE 跨分支首次刷入（强制不保留旧路由配置，避免冲突）**：
+
+本固件与社区 `gemtek,xr1710g`、`YYH` (`gemtek,xr1710g-ubi`)、`xmiqz` LEDE 使用完全一致的 SPI-NAND UBI 2.0 布局。上传 `*-squashfs-sysupgrade.itb` 到 `/tmp/` 后先校验再刷写：
+
+```sh
+sha256sum /tmp/immortalwrt-*-squashfs-sysupgrade.itb   # 核对与 Release SHA-256 一致
+sysupgrade -T /tmp/immortalwrt-*-squashfs-sysupgrade.itb
+```
+- **同系列升级（保留 Pure-AP 配置）**：在 LuCI「系统 → 备份与升级」上传，或 SSH 执行：
   ```sh
+  sysupgrade -v /tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
+  ```
+- **从 YYH / LEDE 跨分支首次刷入（强制不保留旧路由配置，防止带入冲突项）**：
+  ```sh
+  sysupgrade -b /tmp/old-config-backup.tar.gz          # 建议先备份旧配置到本地
   sysupgrade -F -v -n /tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
   ```
 
 ### 2. 全新刷入后的首次连入与 3 分钟配成 Pure-AP
 
-全新刷入（或 `sysupgrade -n`）后，**本固件不含 DHCP 服务端**，电脑/手机不会自动分配 IP：
+全新刷入（或 `sysupgrade -n` / `--keep-config 0`）后，**本固件不含 DHCP 服务端**，电脑/手机不会自动分配 IP：
 
 | 项目 | 出厂默认值 |
 | :--- | :--- |
@@ -92,28 +120,30 @@ xr-ab confirm
 
 **快速上线步骤**：
 1. 给电脑手动配置静态 IP `192.168.50.10 / 255.255.255.0`，网线接入 `lan2`–`lan4`（或连默认 Wi-Fi）。
-2. SSH 登录 `ssh root@192.168.50.1`（或在 LuCI「网络 → 接口 / 设备」中操作），将全部 4 个网口（双 10GbE `wan`+`lan2` 与双 1GbE `lan3`+`lan4`）合并到 `br-lan`，并把管理地址改为主路由同网段（以主路由 `192.168.3.1`、AP 管理 IP `192.168.3.4/24` 为例）：
-   ```sh
-   passwd
-   uci -q del_list network.@device[0].ports='wan'
-   uci add_list network.@device[0].ports='wan'
-   uci -q delete network.wan
-   uci -q delete network.wan6
-   uci set network.lan.proto='static'
-   uci -q delete network.lan.ipaddr
-   uci add_list network.lan.ipaddr='192.168.3.4/24'
-   uci -q delete network.lan.netmask
-   uci set network.lan.gateway='192.168.3.1'
-   uci -q delete network.lan.dns
-   uci add_list network.lan.dns='192.168.3.1'
-   uci commit network && /etc/init.d/network restart
-   ```
-   > 如需由主路由 DHCP 自动分配管理 IP，将 `network.lan` 几行替换为 `uci set network.lan.proto='dhcp'` 并删除 `ipaddr/netmask/gateway/dns` 即可。
-3. 在 LuCI「网络 → 无线」修改三频 SSID 与密码（**建议保持 5G / 6G TX Beamformer 为关闭状态**），把电脑改回自动获取 IP，将 XR1710G 任意 10GbE 网口接入上级主路由或交换机即可。
+2. 将全部 4 个网口（双 10GbE `wan`+`lan2` 与双 1GbE `lan3`+`lan4`）合并到 `br-lan`，并把管理地址改为主路由同网段（以主路由 `192.168.3.1`、AP 管理 IP `192.168.3.4/24` 为例）：
+   - **LuCI 网页操作**：访问 `http://192.168.50.1`（空密码）→「系统 → 管理权」设置 `root` 密码 →「网络 → 接口」删除 `wan` / `wan6` →「网络 → 接口 → 设备」编辑 `br-lan` 勾选添加 `wan` → 编辑 `lan` 改为主路由同网段静态 IP（填网关与 DNS）或切换为 DHCP 客户端，保存并强制应用。
+   - **SSH 一键命令**（`ssh root@192.168.50.1`）：
+     ```sh
+     passwd
+     uci -q del_list network.@device[0].ports='wan'
+     uci add_list network.@device[0].ports='wan'
+     uci -q delete network.wan
+     uci -q delete network.wan6
+     uci set network.lan.proto='static'
+     uci set network.lan.ipaddr='192.168.3.4/24'
+     uci -q delete network.lan.netmask
+     uci set network.lan.gateway='192.168.3.1'
+     uci -q delete network.lan.dns
+     uci add_list network.lan.dns='192.168.3.1'
+     uci set network.lan.delegate='0'
+     uci commit network && /etc/init.d/network restart
+     ```
+     > 如需由主路由 DHCP 自动分配管理 IP，将 `network.lan` 几行替换为 `uci set network.lan.proto='dhcp'` 并删除 `ipaddr/netmask/gateway/dns` 即可。
+3. 在 LuCI「网络 → 无线」修改三频 SSID 与密码（**建议保持 5G / 6G TX Beamformer 为关闭状态**），把电脑改回自动获取 IP，将 XR1710G 任意 10GbE 网口（`wan` 或 `lan2`）接入上级主路由或交换机，之后通过新管理 IP 访问。
 
-**上线后快速自检（确认硬件卸载与万兆生效）**：
+**上线后快速自检（确认万兆、射频与硬件卸载生效）**：
 ```sh
-ethtool lan2 | grep -E 'Speed|Link detected'          # 确认 10000Mb/s Full
+ethtool lan2 | grep -E 'Speed|Link detected'          # 上联插 wan 口则改查 ethtool wan，应为 10000Mb/s Full
 iw dev phy0.2-ap0 info | grep -E 'channel|txpower'    # 确认 6G 320 MHz / 30 dBm
 wc -l /sys/kernel/debug/ppe/bind                      # 有流量时应 > 0（硬件卸载生效）
 ```
