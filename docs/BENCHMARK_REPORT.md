@@ -1,4 +1,4 @@
-# Gemtek XR1710G 固件实测与横向对比报告（2026-11-24 Phase G 更新）
+# Gemtek XR1710G 固件实测与横向对比报告（历史测试，含 Phase J v2）
 
 [中文报告](#中文报告) | [English Summary](#english-summary)
 
@@ -10,7 +10,7 @@
 ### 1. 测试环境与测试方法
 
 - **AP 设备**：Gemtek XR1710G（Airoha AN7581 四核 A53 + MT7996 三频 Wi-Fi 7 + 双 10GbE RTL8261BE），Pure-AP 二层桥接模式（IP `192.168.3.4/24`，上游接 10GbE 交换机与主路由 `192.168.3.1`，关闭 `dnsmasq` / `odhcpd`）。
-- **无线客户端**：一加 13（`PJZ110`，Wi-Fi 7 2x2 MIMO，`320 MHz`），连接 AP 6 GHz 频段（SSID `FuckHuawei-6G`，Channel 37 / `6135 MHz`，WPA3-SAE）。
+- **无线客户端**：一加 13（`PJZ110`，Wi-Fi 7 2x2 MIMO，`320 MHz`），连接 AP 6 GHz 频段（Channel 37 / `6135 MHz`，WPA3-SAE）。
 - **有线对端服务器**：`fnOS`（`192.168.3.2`，10GbE 链路），内核已持久化优化为 **`BBR + fq + 16 MB socket/TCP buffer`**：
   ```ini
   # /etc/modules-load.d/99-wifi7-bbr.conf: tcp_bbr, sch_fq
@@ -164,22 +164,11 @@
 
 ---
 
-### 5. SPI-NAND 分区布局与跨固件刷写兼容性
+### 5. 历史镜像与当前发布包的兼容范围
 
-通过解析各版本 `.itb` 内置 FDT（`/images/fdt-1`），确认 **同系列 `gemtek,xr1710g` 标准版 / 本 Pure-AP 基线 (`gemtek,xr1710g`) / YYH (`gemtek,xr1710g-ubi`) / `xmiqz` LEDE** 均使用**完全一致的 Airoha SPI-NAND UBI 2.0 分区布局**：
+本报告的横向测试只涵盖表中具体版本，不能据此推断不同分支、分区和引导程序可以混刷。当前 Pure-AP 单槽包的 [设备树](../target/linux/airoha/dts/an7581-xr1710g.dts) 将前 6 MiB 分成 `bootloader`、`uenv` 和 `dsd`，接着是 1 MiB 的 `chainloader`，再从 `0x00700000` 开始划出 439 MiB 的 `ubi`。
 
-| 分区名称 (`label`) | 起始地址 (`offset`) | 大小 (`size`) | 说明 |
-| :--- | :---: | :---: | :--- |
-| `vendor` | `0x00000000` | `0x00600000` (6 MiB) | 厂商引导区 |
-| `chainloader` | `0x00600000` | `0x00100000` (1 MiB) | U-Boot Chainloader |
-| **`ubi`** | **`0x00700000`** | **`0x1b700000` (439 MiB)** | 主 UBI 容器（含 `fit`、`ubootenv`、`ubootenv2`、`factory`、`rootfs_data`） |
-| `reserved_bmt` | `0x1be00000` | `0x04200000` (66 MiB) | 坏块管理保留区 |
-
-- **同分支（`gemtek,xr1710g`）升级**：直接使用 LuCI 页面或 `sysupgrade -v <itb>`。
-- **从其它分支（如 `gemtek,xr1710g-ubi` / LEDE）切换回本固件**：因 `board_name` 字符串与 `compat_version` 差异，`sysupgrade` 需加 `-F -n`：
-  ```sh
-  sysupgrade -F -v -n /tmp/immortalwrt-nijigencg-20261126-pure-ap-phasej-v2-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
-  ```
+本仓库还定义了 [`gemtek,xr1710g-ubi`](../target/linux/airoha/image/an7581.mk)，其 `ubi` 从 `0x00020000` 开始。双槽 `ab1` 又有独立的救援卷和系统卷。刷写前请按[当前指南](../README.md#flashing)核对实际设备、分区和卷名，检查失败时停止。
 
 ---
 
@@ -206,4 +195,4 @@
 
 1. **Phase G reaches `3,049.98 Mbps` DL (`MCS 10 = 58.6%`) / `2,245.39 Mbps` UL (`MCS 10 = 61.6%`)** with `~1%` AP CPU usage by combining `bridger` + Airoha PPE hardware offload, runtime `npu_tx_band_map=2` (moving both 5G and 6G onto PCIe0 Gen3 x2 `15.752 Gb/s`), and disabling 6 GHz `radio2` eBF (`eht_su_beamformer=0` / `he_su_beamformer=0`) to avoid MT7996 firmware stalling at `EHT: 1` / `MCS 7 (98.5%)` with OnePlus 13.
 2. **`bridger` + Airoha PPE is mandatory for Pure-AP Wi-Fi 7 throughput**: Without `bridger` and its `tc` modules (`cls_bpf`, `cls_flower`, `act_vlan`), L2 bridge traffic saturates AN7581 `cpu0` at 87–94% and caps speeds at ~1.1–1.5 Gbps DL / ~0.8 Gbps UL.
-3. **Identical SPI-NAND UBI 2.0 layout** (`ubi` at `0x00700000`, size `0x1b700000`, 439 MiB) across standard `gemtek,xr1710g` builds, this Pure-AP baseline, `YYH`, and `xmiqz` LEDE; cross-branch flashing uses `sysupgrade -F -v -n`.
+3. **Check the actual layout before flashing.** These results apply only to the tested builds. See the [flashing guide](../README.en.md#flashing) for single-slot, A/B and incompatible layouts.
