@@ -1,0 +1,61 @@
+Subject: wifi: mt76: mt7996: 保留无 link0 时的 MLO 速率更新
+
+MLO 的链路上下文分别维护。
+固定 link0 的上下文不存在时，
+即使目标链路有效，原更新也可能无法加入工作队列。
+
+仅在原链路查找失败时，
+使用已有 RCU 范围内目标链路的上下文。
+保留原工作队列、锁、速率改变标志和发送流程。
+手动速率掩码仍走原选择。
+
+未进行实机验证或吞吐测量。
+---
+diff --git a/mt7996/main.c b/mt7996/main.c
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -2607,13 +2607,21 @@
+ }
+ 
+ static void mt7996_link_rate_ctrl_update(void *data,
+-					 struct mt7996_sta_link *msta_link)
++					 struct mt7996_sta_link *msta_link,
++					 struct mt76_vif_link *mlink)
+ {
+ 	struct mt7996_sta *msta = msta_link->sta;
+ 	struct mt7996_phy *phy = mt7996_vif_link_phy(&msta->vif->deflink);
+ 	struct mt7996_dev *dev;
+ 	u32 *changed = data;
+ 
++	if (!phy && mlink) {
++		struct mt76_phy *mphy = mt76_vif_link_phy(mlink);
++
++		if (mphy)
++			phy = mphy->priv;
++	}
++
+ 	if (!phy)
+ 		return;
+ 
+@@ -2641,8 +2649,10 @@
+ 	msta_link = mt7996_sta_link(msta, link_sta->link_id);
+ 	if (msta_link) {
+ 		struct mt7996_dev *dev = mt7996_hw_dev(hw);
+-
+-		mt7996_link_rate_ctrl_update(&changed, msta_link);
++		struct mt76_vif_link *mlink;
++
++		mlink = rcu_dereference(msta->vif->mt76.link[link_sta->link_id]);
++		mt7996_link_rate_ctrl_update(&changed, msta_link, mlink);
+ 		ieee80211_queue_work(hw, &dev->rc_work);
+ 	}
+ 
+@@ -2661,7 +2671,7 @@
+ 
+ 	msta_link = mt7996_sta_link(msta, msta->deflink_id);
+ 	if (msta_link)
+-		mt7996_link_rate_ctrl_update(&changed, msta_link);
++		mt7996_link_rate_ctrl_update(&changed, msta_link, NULL);
+ }
+ 
+ static int
