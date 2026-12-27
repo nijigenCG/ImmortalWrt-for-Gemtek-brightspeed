@@ -1,5 +1,7 @@
 # Gemtek XR1710G MT7996 / NPU 复位与恢复路径加固（`H01b`）
 
+**简体中文** · [English](XR1710G-RESET-RECOVERY-HARDENING.en.md) · [文档索引](README.md)
+
 本文档记录在基线 `3c7eba3a` 上合入的四项 MT7996 + Airoha NPU 复位/异常恢复加固补丁（`mt76` `PKG_RELEASE 10 -> 11`），以及同轮 Slot B 实机零回归验证与淘汰项留档。
 
 ## 1. 合入补丁明细（均位于异常恢复路径，稳态零额外开销）

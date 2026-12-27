@@ -7,15 +7,13 @@
 ![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange)
 [![License](https://img.shields.io/badge/license-GPL--2.0-green)](https://spdx.org/licenses/GPL-2.0-only.html)
 
-An independently maintained **ImmortalWrt Pure-AP Wi-Fi 7 firmware** for the **Gemtek / Brightspeed XR1710G** (Airoha AN7581 quad-core A53 + MediaTek MT7996 tri-band Wi-Fi 7 + dual 10GbE RTL8261BE), built on Linux `6.18.60` (`1710-ap-only.config`).
+This build turns the **Gemtek / Brightspeed XR1710G** into a tri-band Wi-Fi 7 access point. The upstream router supplies DHCP, routing and PPPoE. A clean install has **no DHCP server**. Use a wired connection for setup.
 
-**Design Goal**: Maximum-throughput, low-CPU wired ↔ wireless Layer 2 bridging—leaving routing, DHCP, PPPoE, and VPNs to your upstream main router:
-- **Hardware Offload & Wi-Fi 7 Kept**: Airoha NPU (`0.1111`) + PPE / L2B + `bridger` eBPF L2 bridge acceleration; tri-band MT7996 Wi-Fi 7 (2.4 GHz / 5 GHz `160 MHz` / 6 GHz `320 MHz`, `28 / 30 / 30 dBm` TX power); cold-boot `npu_tx_band_map=2` (5G + 6G NPU TX on PCIe0 Gen3 x2) with 4-core IRQ & NPU NAPI CPU co-location; lightweight LuCI (Bootstrap), SSH, Airoha fan/NPU apps, and `iperf3` / `ethtool-full` / `iw` / `tcpdump`.
-- **Router Bloat Removed**: `dnsmasq*`, `odhcpd*`, `ppp*`, `kmod-nft-fullcone`, `luci-app-firewall`, `luci-theme-argon`, `ruby`, and all VPN/proxy/DDNS/UPnP packages are permanently omitted to prevent DHCP conflicts and background noise.
+The AN7581 bridges two 10 GbE ports and MT7996 Wi-Fi through NPU/PPE and `bridger`. The Pure-AP profile includes LuCI, SSH and diagnostic tools. It uses Linux 6.18.60 and [1710-ap-only.config](1710-ap-only.config).
 
----
+[Upgrade and first login](#flashing) · [Measurements](docs/XR1710G-749c083d.en.md) · [Documentation](docs/README.en.md) · [Changes](CHANGELOG.en.md)
 
-## Latest Releases (`20261227-749c083d`)
+## Firmware downloads (`20261227-749c083d`)
 
 Prebuilt images and checksums are published on [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases). **[Check your layout before downloading](#flashing).** Neither file is a factory installer.
 
@@ -24,39 +22,22 @@ Prebuilt images and checksums are published on [Releases](https://github.com/nij
 | **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-749c083d) | Ed25519-signed dual-slot bundle (`xr-ab` trial boot + watchdog auto-rollback)<br>`.tar`: `001fa30fd95737bd7fa4c6a4f143692787d2b5ba89ea9fc9c8454afe9662152a` |
 | **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | Standard `squashfs-sysupgrade.itb` (with `fwtool` metadata)<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
 
----
+## What improved
 
-## Benchmark Results (`20261225-4280407a`)
+- **Fewer long stalls under load.** With about 1.6 Gbps of background uploads, enabling the 8 ms NPU A-MSDU idle timer reduced low-rate TCP P95 from **348.07 to 34.69 ms**. Replies taking over 100 ms fell from 119/300 to 0/300. This was an on/off test on the same build. [Method and limits](docs/XR1710G-749c083d.en.md)
+- **Higher download throughput in earlier trials.** Spreading IRQs across cores added 356.8 Mbps in one 6 GHz P8 trial. In a separate test, the NPU RX interrupt fix and diagnostics gained 215–298 Mbps on 6 GHz and 257–362 Mbps on 5 GHz against two controls. The 5 GHz sample was small. The gains cannot be added. [Historical tests](docs/README.en.md)
+- **Less CPU work and clearer diagnostics.** Keeping each NPU IRQ and its NAPI thread on the same core reduced downlink IPI1 counts by 90.3%. We also corrected aggregation and packet error counters and hardened reset handling. These changes have no separate bandwidth estimate.
 
-Path: OnePlus 13 (`PJZ110`, Wi-Fi 7 2×2, `Dozing` zero screen-toggle events) ↔ XR1710G (Pure-AP Slot B) ↔ `fnOS` (10 GbE, `iperf3 -O 2`, dedicated port `5211`). DL / UL refer to phone download / upload with 4 or 8 parallel TCP streams (P4 / P8). Report for the 20 completed runs: [docs/XR1710G-20261226-4280407a-BENCHMARK.md](docs/XR1710G-20261226-4280407a-BENCHMARK.md).
+## Measurements for 20261227-749c083d
 
-| Band (Width / TX Power) | Workload | Mean (Mbps) | 1s Peak (Mbps) | Concurrent `0xb8` (p50 / p95) | AP CPU mean range / peak core | HW PER |
-| :--- | :--- | ---: | ---: | :--- | ---: | ---: |
-| **6 GHz** (ch37 `320 MHz` / `30 dBm`) | **DL P4 / P8** (3×30s each) | **3629.8 / 3639.0** | **3801.0** | `10.9–11.5 / 19.8–21.6 ms` | `5.0–5.2% / 18.1%` | `0.8–2.6%` |
-| **6 GHz** (`Dozing`) | **UL P4 / P8** (2×30s each) | **1619.0 / 1869.6** | **2435.0** | `6.4–7.3 / 12.1–12.2 ms` | `1.8–1.9% / 4.2%` | `0.9–2.4%` |
-| **5 GHz** (ch44 `160 MHz` / `30 dBm`) | **DL P4 / P8** (3×30s each) | **1393.2 / 1350.0** | **1537.4** | `12.0–12.5 / 25.6–26.9 ms` | `2.7–3.0% / 8.6%` | `3.0–3.9%` |
-| **5 GHz** (`Dozing`) | **UL P4 / P8** (2×30s each) | **1213.7 / 1288.9** | **1549.8** | `8.4–14.0 / 15.8–57.8 ms` | `1.8% / 3.7%` | `3.6–6.0%` |
+OnePlus 13 ↔ XR1710G slot B ↔ 10 GbE NAS. Each cell shows the mean receiver throughput in Mbps for three 30-second TCP runs. P4 and P8 use four and eight streams.
 
-- Across the 20 completed runs: `0` reassociations, `AER = 0/0`, zero `dmesg` warnings, post-load radio temperatures `52 / 50 / 51°C` (`throt = 0`).
-- **Why `bridger` + PPE matters**: In historical cross-firmware comparisons ([docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md)), router builds without `bridger` L2 offload had `ppe_bind = 0`, saturated `cpu0` at `87%–94%`, and stalled around `1.1–1.5 Gbps` on 6 GHz; this run showed PPE bindings and about 5% total AP CPU on 6 GHz downloads. Other build differences prevent isolating one component’s contribution.
+| Radio | Download P4 | Download P8 | Upload P4 | Upload P8 |
+|---|---:|---:|---:|---:|
+| 5 GHz · 160 MHz · W68 | 1762.95 | 2002.80 | 1242.34 | 1330.49 |
+| 6 GHz · 320 MHz · W65 DL / W70 UL | 3394.48 | 3377.22 | 1802.49 | 2064.90 |
 
----
-
-## Evolution & Key Milestones
-
-Every change is isolated, trial-booted on the spare A/B slot, hardware-verified, and merged only on measurable gain or zero-regression root-cause fixes.
-
-| Stage / Milestone | Key Changes | Verified Outcome | Report |
-| :--- | :--- | :--- | :--- |
-| **Phase B → G** | Airoha NPU/PPE + `bridger` L2 offload; `npu_tx_band_map=2` (5G+6G on PCIe0 Gen3 x2 `15.75 Gbps`); EHT320 BF/HE/RC fixes & 6G eBF MCS 7 root-cause | 6 GHz DL jumped from `1.1–1.5 Gbps` (`~90%` CPU) to **`2.78–3.05 Gbps`** (`~1%` CPU) | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
-| **Phase J v2 / v3** | Cold-boot `npu_tx_band_map=2`, 4-core IRQ split, 5G ch `44` & default 5G/6G TX BF off; unpacked `128/129/132/134` + 24 upstream `mt76` fixes; `procd` WDT coordination; RTL8261BE `ethtool -S` | Eliminated overnight 5G/6G Sounding stalls; zero boot `dmesg` errors; 10GbE GDM telemetry | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
-| **MU Mitigation + 6G Discovery** (`35267a92` / `588609d`) | Default `dl_ofdma=0` on NPU Pure-AP builds; firmware-offloaded 6 GHz unsolicited broadcast Probe Response (`20 TU`) | Prevents persistent 5 GHz MCS 2 collapse after multi-client small-packet bursts; faster 6 GHz discovery | [XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md) |
-| **NPU IRQ & Affinity** (`7c3da86a` / `7868b954` / `3c7eba3a`) | `MT_RXQ_NPU1` deferred IRQs; coalesced `ALL_STA_INFO` polls; `NPU_IRQ_RX_MASK(q)` cross-queue W1C fix (`9999-41`); NPU NAPI / IRQ co-location on `CPU2/3`; 16-bucket A-MPDU & 64-bit PER fixes | A/B/A 6G DL **`+215 to +298 Mbps`**, 5G DL **`+257 to +362 Mbps`**; DL `IPI1` **`-90.3%`**, 4-core CPU **`-11.8%`** | [IRQ Report](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md) · [Affinity Report](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md) |
-| **Reset & Upstream MT7996 Hardening** (`8bb54d61` → `52803aed`) | 20 surgical upstream `mt76` reset/thermal/probe-teardown/dup-WTBL/NSS/LDPC fixes (`9999m`–`9999zf`); `scripts/check-firmware-artifacts.sh` CI gate (`0755 0/0` + XZ zero-BCJ) | Near-zero `0xb8` packet loss under full load; exploratory 600s soaks passed (`2952` / `2720 Mbps`, `throt=0`) | [Reset Hardening](docs/XR1710G-RESET-RECOVERY-HARDENING.md) · [Upstream Hardening](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md) |
-| **Repo-Wide Hardening** (`20261225-4280407a`) | 34 staged hardware-confirmed fixes across kernel/driver/userspace + 3-line native `luci-app-mlo` RPC fix: 32-bit `iwinfo` bitrate, fail-closed CI gate, `mt76` WCID-RCU ordering & RX/NPU/DMA/IRQ/LED unwind fixes, mainline Airoha NPU/PPE & `devcoredump` backports, `rpcd`/`fstools`/`ucode` lifetime fixes | 6G DL **`3639 Mbps`** (1s peak `3801`), 5G DL P4 / P8 means **`1393 / 1350 Mbps`**; confirmed on prod Slot B, `AER=0/0`, zero warnings | [2026-12-26 Benchmark](docs/XR1710G-20261226-4280407a-BENCHMARK.md) |
-| **NPU A-MSDU Idle Ageout v2** (`20261227-21d922f5` → **`20261227-749c083d`**, Latest) | Hardened `mt76/9999zzr` to v2 3-state atomic FSM (`PKG_RELEASE=18`, `IDLE→ARMED→FIRED→IDLE`): eliminates re-arm race, replaces hot-path `atomic_xchg()` with a single `atomic_read_acquire()`, adds `fired` conservation counter, cancels timer in `mt76_npu_queue_cleanup()`; default `8000 µs`, zero ABI change | 300+300 low-rate TCP (`TCP_NODELAY`) same-boot A/B/A: `p95` **`348.1 → 34.7 ms (-90.0%)`** (wire `14.85 ms, -95.5%`), `>100 ms` **`39.7% → 0.00%`**; 6G UL P8 `2705 Mbps` (`0/64 <2G`, peak `3193.5`), DL P8 `2996 Mbps`; `npu1 armed=fired=510` exact conservation, zero `dmesg` warnings | [W56](docs/XR1710G-20261227-21d922f5-NPU-AMSDU-AGEOUT.md) · [W62 v2](docs/XR1710G-20261227-749c083d-NPU-AMSDU-AGEOUT-V2.md) |
-
----
+A separate ten-minute 6 GHz P4 download averaged **3198.52 Mbps** with all 600 seconds above 2 Gbps. Both upload targets remain open. The [52-run report](docs/XR1710G-749c083d.en.md) includes the earlier faster upload sample, reboot variation and test limits.
 
 <a id="flashing"></a>
 ## Flashing & Pure-AP Setup
@@ -94,7 +75,7 @@ First-time A/B migration requires serial access, a secondary bootloader and UBI 
 - **SSH** users can upload the intact bundle to `/tmp/` and verify its signature, target and version:
 
 ```sh
-bundle=/tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-xr1710g-ab1.tar
+bundle=/tmp/immortalwrt-nijigencg-20261227-749c083d-pure-ap-xr1710g-ab1.tar
 sha256sum "$bundle"
 xr-ab verify "$bundle"
 ```
@@ -115,7 +96,7 @@ xr-ab stage "$bundle" --mode auto --keep-config 1 && xr-ab reboot
 Run `sysupgrade -b /tmp/old-config.tar.gz` on the AP. **Download and inspect the backup** before reboot clears `/tmp`. For same-series upgrades you can use LuCI → System → Backup / Flash Firmware, upload the `.itb` and keep settings after validation. For SSH, upload to `/tmp/` and run:
 
 ```sh
-image=/tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
+image=/tmp/immortalwrt-nijigencg-20261227-749c083d-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
 sha256sum "$image"
 sysupgrade -T "$image"
 ```
@@ -161,16 +142,12 @@ wc -l /sys/kernel/debug/ppe/bind
 
 Use `ethtool wan` for a WAN uplink. Speed and duplex depend on both link partners. Radio settings depend on local limits. Check PPE entries during sustained wired-to-wireless traffic. Zero entries at idle are normal, and unrelated entries cannot establish offload for a particular flow.
 
----
+## Defaults and trade-offs
 
-## Known Notes & Behavior
-
-- **Built-in defaults**: `npu_tx_band_map=2` (5G/6G on PCIe0), `dl_ofdma=0` (mitigates 5 GHz multi-client small-packet MCS 2 lock; adjustable in `/etc/modules.d/mt7996e`), 5G/6G TX Beamformer off by default, and 6 GHz unsolicited broadcast Probe Response (`20 TU`; disable via `unsol_bcast_probe_resp_interval='0'`).
-- **Tracked items**:
-  1. Under load, mean per-run ping p95 ranged from 12.1 to 57.8 ms for `0xb8` and 159.0 to 237.7 ms for `0x00`. TOS alone cannot identify the hardware queue or offload path.
-  2. Occasional single boot-time `WARN_ON_ONCE` in `mt7996_mac_tx_free` during 2.4 GHz bring-up when many IoT clients reconnect simultaneously; steady-state queues and throughput remain unaffected.
-
----
+- `npu_tx_band_map=2` puts 5 and 6 GHz TX on WDMA0. NPU A-MSDU idle ageout defaults to 8000 µs.
+- `dl_ofdma=0` mitigates a persistent 5 GHz slowdown. It disables downlink OFDMA on **all three bands** and may reduce efficiency with many clients. [Two-client test](docs/XR1710G-MU-SLOWDOWN.en.md)
+- The 5 and 6 GHz radios disable transmit beamforming for compatibility and retain receive beamforming. Unsolicited 6 GHz probe responses use a 20 TU interval. Use locally permitted radio settings.
+- Earlier tests occasionally logged a boot-time `mt7996_mac_tx_free` warning during mass reconnection. Its relationship to throughput remains unproven.
 
 ## Build & Offline Artifact Gate
 
@@ -201,15 +178,7 @@ staging_dir/host/bin/fwtool -i - "$out"/*-gemtek_xr1710g-squashfs-sysupgrade.itb
 
 Use a clean output directory with one matching image. Check `supported_devices` for `gemtek,xr1710g`.
 
-## Technical Docs
-
-- [2026-12-26 Benchmark (`20261225-4280407a`)](docs/XR1710G-20261226-4280407a-BENCHMARK.md)
-- [Cross-Firmware Benchmark & Phase G Analysis](docs/BENCHMARK_REPORT.md)
-- [5 GHz Multi-Client MCS 2 Mitigation](docs/XR1710G-MU-SLOWDOWN.md)
-- [NPU RX IRQ Mask Fix A/B/A Benchmark](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md)
-- [NPU NAPI CPU Affinity & MT7996 Stats](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md)
-- [MT7996 / NPU Reset & L1 SER Hardening](docs/XR1710G-RESET-RECOVERY-HARDENING.md)
-- [Upstream MT7996 Hardening Batches](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md)
+[All technical reports and platform notes](docs/README.en.md) · [Release history](CHANGELOG.en.md)
 
 ## Credits & License
 

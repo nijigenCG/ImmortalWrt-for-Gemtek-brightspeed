@@ -1,5 +1,7 @@
 # XR1710G Pure-AP 5 GHz 持续降速对照
 
+**简体中文** · [English](XR1710G-MU-SLOWDOWN.en.md) · [文档索引](README.md)
+
 2026-12-13。基底 d2cbfc1c，Linux 6.18.60，MT7996 20260721，NPU 0.1111，万兆上联。候选模块来自 3bc14ee。5 GHz 信道 44 / 160 MHz，6 GHz 信道 37 / 320 MHz，均 30 dBm。
 
 ## 结论与代价

@@ -1,4 +1,6 @@
-# XR1710G Upstream MT7996 Correctness, Thermal & Control-Path Hardening (`9999q`–`9999x`)
+# XR1710G Upstream MT7996 Correctness, Thermal & Control-Path Hardening (`9999q`–`9999zf`)
+
+[简体中文](XR1710G-UPSTREAM-MT7996-HARDENING.zh.md) · **English** · [Index](README.en.md)
 
 This batch backports eight surgical, zero-hot-path upstream `openwrt/mt76` fixes onto `mt76` (`PKG_RELEASE=12`), all confined to `mt7996e.ko` (MCU/control/init/teardown paths; `mt76.ko` and `mt76-connac-lib.ko` disassembly unchanged, `0` undefined symbol delta):
 

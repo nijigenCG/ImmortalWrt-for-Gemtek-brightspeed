@@ -1,11 +1,15 @@
 # Gemtek XR1710G 固件实测与横向对比报告（历史测试，含 Phase J v2）
 
+**简体中文** · [English](BENCHMARK_REPORT.en.md) · [文档索引](README.md)
+
 [中文报告](#中文报告) | [English Summary](#english-summary)
 
 ---
 
 <a id="中文报告"></a>
 ## 中文报告
+
+以下为历史数据。各版本的功率、信号、内核和软件配置有差异，无法将全部差值归于硬件卸载或单个补丁。旧版聚合统计另见[统计修正](XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md)。
 
 ### 1. 测试环境与测试方法
 
@@ -29,12 +33,12 @@
 
 | 固件版本 | 内核 | `bridger` 二层卸载 | 6 GHz 功率 / 关键调优 | `ppe_bnd` 硬件流 | AP CPU 最忙核 / `cpu0` | 下行 `P1` / `P4` / `P16` (Mbps) | 上行 `P1` / `P4` / `P16` (Mbps) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Pure-AP (`Phase G`)**<br>`20261123-pure-ap-phaseG` | `6.18.60` | **开启**<br>(`cls_bpf`/`cls_flower`/`act_vlan`) | `30.00 dBm`<br>`npu_tx_band_map=2` + `radio2 eBF=0` | **`4 ~ 34`** | **`~1%`**<br>(全硬件卸载) | `1889.51` / **`2780.21 ~ 3049.98`** / **`2819.35 ~ 3049.98`** | — / **`2245.39`** (`MCS 10 = 61.6%`) / — |
+| **Pure-AP (`Phase G`)**<br>`20261123-pure-ap-phaseG` | `6.18.60` | **开启**<br>(`cls_bpf`/`cls_flower`/`act_vlan`) | `30.00 dBm`<br>`npu_tx_band_map=2` + `radio2 eBF=0` | **`4 ~ 34`** | **`~1%`**<br>(采到 PPE 绑定) | `1889.51` / **`2780.21 ~ 3049.98`** / **`2819.35 ~ 3049.98`** | — / **`2245.39`** (`MCS 10 = 61.6%`) / — |
 | **Pure-AP Baseline (`Phase B v2`)**<br>`20261122-pure-ap-phaseB` | `6.18.60` | **开启** | `30.00 dBm` / `-42 dBm` | `4 ~ 34` | `0.46% ~ 1.62%`<br>(最忙核 `12.5%`) | `1793.15` / `2364.49~2452.98` / `2632.88~2713.32` | `1594.17` / `1808.16~1847.91` / `1890.13~1913.75` |
 | **YYH (`xr1710g_260831`)**<br>OpenWrt `r2363-e88fbe28ea` | `6.18.44` | **缺失**<br>(无 `bridger` 及 `tc` 卸载模块) | `30.00 dBm` | `0` | **`86.7% ~ 94.0%`**<br>(`cpu0` 软中断打满) | `41.73` / `1399.61` / `1456.67` | `792.94` / `775.13` / `793.40` |
 | **`xmiqz` LEDE (`R26.11.6`)**<br>`xr1710g-lede-default-2026-11-r24` | `6.18.60` | **缺失**<br>(无 `bridger` / `cls_flower` / `act_vlan`) | 被 `US` 规则锁死 **`12.00 dBm`** / `-58 dBm` | `0` | **`74.4% ~ 94.2%`**<br>(`cpu0` / `cpu2` 打满) | `43.72` / `1066.38` / `924.22`<br>(二次复测 `1144.49` / `1145.03`) | `792.35` / `808.47` / `798.63` |
 
-#### 性能差距根因解析
+#### 不同固件的转发路径与观测差异
 
 1. **为什么 Pure-AP 基线版能跑满 `2.71 ~ 3.05 Gbps` 且 AP CPU 仅 `~1%`？**
    - 当 XR1710G 作为**二层纯 AP（`br-lan` 网桥）**使用时，流量不经过三层 NAT 路由表，普通 `nftables flow_offloading` 无法接管二层网桥帧。
@@ -147,8 +151,8 @@
 | **`UL P8`** | `BBR` | **`3,312.49`** | **`3,382.84`** | **`3,621.97`** | `81` | **`0.96%`** | `2.8%` | `MCS11 33.9% + MCS12 1.3%` |
 
 #### 2) 关键诊断发现
-1. **内网 10GbE → Wi-Fi 7 桥接强烈推荐服务端使用 `CUBIC`**：`BBR` 的 `1.25× ProbeBW` 突刺与 Wi-Fi 7 A-MPDU 聚合调度微抖动共振，导致单流 `DL P1` 频繁掉速或 Startup 锁死（`44.66` / `1,320 Mbps`），多流 TCP 重传暴增至 `2.6万 ~ 5.8万`；改用 **`CUBIC`** 后单流 `DL P1` 飙至 **`3,092.42 Mbps`（`0` TCP 重传，1s 峰值 `3,286 Mbps`）**，`DL P8` 均速跃升至 **`3,448.06 Mbps`** 且 TCP 重传骤降 **93.5% ~ 94.6%**。
-2. **一加 13 锁屏息屏节电规律**：实测证实此前观察到的 17s `EHT-NSS 1` 与第 10s 骤降均源于 ColorOS 锁屏 10s 自动息屏降链，亮屏状态下 `NSS 1 → NSS 2` 恢复时间 `< 1s`（第 1s 即达 `2,991 Mbps`），`mt76` 驱动无需额外干预。
+1. **拥塞控制对照**　该次 CUBIC 单流实收 3092.42 Mbps，八流 3448.06 Mbps。BBR 单流曾出现 44.66 Mbps，部分多流测试重传较多。单次试验不足以确定 BBR 内部机制与无线调度的因果关系。
+2. **手机状态**　亮屏后曾在 1 秒内恢复双流。应同步记录亮熄屏事件、重传与速率，不能把所有降速都归因于节电。
 
 ---
 
@@ -175,24 +179,4 @@
 <a id="english-summary"></a>
 ## English Summary
 
-### Testbed & Methodology
-
-- **AP**: Gemtek XR1710G (Airoha AN7581 + MediaTek MT7996 tri-band Wi-Fi 7 + dual 10GbE), configured as a pure L2 bridge AP (`br-lan`, no DHCP server).
-- **Client**: OnePlus 13 (`PJZ110`, 2x2 Wi-Fi 7 `320 MHz`, 6 GHz Channel 37 / `6135 MHz`, WPA3-SAE).
-- **Wired Peer**: `fnOS` (`192.168.3.2`, 10GbE) tuned with `BBR + fq + 16 MB wmem/rmem/tcp_wmem`.
-
-### Head-to-Head Firmware Comparison
-
-| Firmware | Kernel | `bridger` L2 Offload | 6 GHz TX Power / Tuning | `ppe_bnd` Entries | AP CPU (`cpu0` / Peak) | DL `P1` / `P4` / `P16` (Mbps) | UL `P1` / `P4` / `P16` (Mbps) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Pure-AP (`Phase J v2`, Cold-Boot)** | `6.18.60` | **Enabled** (`cls_bpf`/`cls_flower`/`act_vlan`) | `30 dBm` / `map=2` + **4-core IRQ** + **6G `eBF=0` built-in** | **`4 ~ 34`** | **`~1%`** (zero `dmesg` errors) | **`3092`** (`CUBIC`) / **`3193`** (`P8:` **`3448`**) / **`3497`** (`1s:` **`3649`**) | — / **`3124`** / **`3312`** (`P8`, `1s:` **`3622`**) |
-| **Pure-AP (`Phase G`)** | `6.18.60` | **Enabled** (`cls_bpf`/`cls_flower`/`act_vlan`) | `30 dBm` / `npu_tx_band_map=2`, `radio2 eBF=0` | **`4 ~ 34`** | **`~1%`** | `1890` / **`2780~3050`** / **`2819~3050`** | — / **`2245`** (`MCS 10`) / — |
-| **Pure-AP (`Phase B v2`)** | `6.18.60` | **Enabled** | `30 dBm` / `-42 dBm` | `4 ~ 34` | `0.46% ~ 1.62%` (max `12.5%`) | `1793` / `2364~2453` / `2633~2713` | `1594` / `1808~1848` / `1890~1914` |
-| **YYH (`xr1710g_260831`)** | `6.18.44` | Missing | `30 dBm` | `0` | **`86.7% ~ 94.0%`** | `42` / `1400` / `1457` | `793` / `775` / `793` |
-| **`xmiqz` LEDE (`R26.11.6`)** | `6.18.60` | Missing (`cls_flower`/`act_vlan` absent) | Clamped to **`12 dBm`** (`US`) / `-58 dBm` | `0` | **`74.4% ~ 94.2%`** | `44` / `1066` / `924` (`1145`) | `792` / `808` / `799` |
-
-### Key Takeaways
-
-1. **Phase G reaches `3,049.98 Mbps` DL (`MCS 10 = 58.6%`) / `2,245.39 Mbps` UL (`MCS 10 = 61.6%`)** with `~1%` AP CPU usage by combining `bridger` + Airoha PPE hardware offload, runtime `npu_tx_band_map=2` (moving both 5G and 6G onto PCIe0 Gen3 x2 `15.752 Gb/s`), and disabling 6 GHz `radio2` eBF (`eht_su_beamformer=0` / `he_su_beamformer=0`) to avoid MT7996 firmware stalling at `EHT: 1` / `MCS 7 (98.5%)` with OnePlus 13.
-2. **`bridger` + Airoha PPE is mandatory for Pure-AP Wi-Fi 7 throughput**: Without `bridger` and its `tc` modules (`cls_bpf`, `cls_flower`, `act_vlan`), L2 bridge traffic saturates AN7581 `cpu0` at 87–94% and caps speeds at ~1.1–1.5 Gbps DL / ~0.8 Gbps UL.
-3. **Check the actual layout before flashing.** These results apply only to the tested builds. See the [flashing guide](../README.en.md#flashing) for single-slot, A/B and incompatible layouts.
+See the [English historical comparison](BENCHMARK_REPORT.en.md) and the [current benchmark](XR1710G-749c083d.en.md).

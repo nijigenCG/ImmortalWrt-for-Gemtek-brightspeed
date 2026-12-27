@@ -7,15 +7,13 @@
 ![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange)
 [![License](https://img.shields.io/badge/license-GPL--2.0-green)](https://spdx.org/licenses/GPL-2.0-only.html)
 
-面向 **Gemtek / Brightspeed XR1710G**（Airoha AN7581 四核 A53 + MediaTek MT7996 三频 Wi-Fi 7 + 双 10GbE RTL8261BE）维护的 **ImmortalWrt Pure-AP 纯二层桥接固件**（Linux `6.18.60`，配置 `1710-ap-only.config`）。
+这套固件将 **Gemtek / Brightspeed XR1710G** 用作三频 Wi-Fi 7 接入点。上级路由器负责 DHCP、路由和拨号。清空配置后 AP **不提供 DHCP 服务**，首次设置请使用网线直连。
 
-**设计原则**：专注极致稳定、低 CPU 占用的有线 ↔ 无线二层高速桥接，把拨号、DHCP、路由与代理留给上级主路由：
-- **完整保留硬件转发与 Wi-Fi 7 引擎**：Airoha NPU (`0.1111`) + PPE / L2B + `bridger` eBPF 二层桥接卸载；MT7996 三频 Wi-Fi 7（2.4G / 5G `160 MHz` / 6G `320 MHz`，实机功率 `28 / 30 / 30 dBm`）；开机自动将 5G + 6G 的 NPU TX 流量映射至 PCIe0 Gen3 x2（`npu_tx_band_map=2`）并固定四核 IRQ / NPU NAPI 同核亲和；轻量 LuCI（Bootstrap）、SSH、Airoha 风扇/NPU 管理及 `iperf3` / `ethtool-full` / `iw` / `tcpdump`。
-- **永久精简冗余路由组件**：移除 `dnsmasq*`、`odhcpd*`、`ppp*`、`kmod-nft-fullcone`、`luci-app-firewall`、`luci-theme-argon`、`ruby` 及所有 VPN / 代理 / DDNS / UPnP 插件，杜绝 DHCP 冲突与后台杂音。
+AN7581 通过 NPU/PPE 和 `bridger` 加速双万兆网口与 MT7996 无线之间的二层桥接。纯 AP 版保留 LuCI、SSH 和诊断工具，使用 Linux 6.18.60 与 [1710-ap-only.config](1710-ap-only.config)。
 
----
+[升级与首次登录](#flashing) · [实测报告](docs/XR1710G-749c083d.md) · [文档索引](docs/README.md) · [更新日志](CHANGELOG.md)
 
-## 最新固件下载（`20261227-749c083d`）
+## 固件下载（`20261227-749c083d`）
 
 预编译固件与校验和均发布在 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)，**[下载前先核对分区与槽位](#flashing)**。两个包都不能从原厂系统直接安装。
 
@@ -24,39 +22,22 @@
 | **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-749c083d) | Ed25519 签名双槽包（支持试运行 + 看门狗自动回滚）<br>`.tar`: `001fa30fd95737bd7fa4c6a4f143692787d2b5ba89ea9fc9c8454afe9662152a` |
 | **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | 标准 `squashfs-sysupgrade.itb`（含 `fwtool` 元数据）<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
 
----
+## 优化带来了什么
 
-## 实测性能（`20261225-4280407a`）
+- **满载时小请求更少卡顿。** 后台约 1.6 Gbps 上传时，开启 NPU A-MSDU 空闲 8 毫秒释放后，小流量 TCP 的 P95 从 **348.07 降至 34.69 毫秒**，超过 100 毫秒的样本从 119/300 降至 0/300。对照使用同一固件。[测试方法与边界](docs/XR1710G-749c083d.md)
+- **历史对照中下载提速。** 早期中断分核让一次 6 GHz 八流下载提高 356.8 Mbps。另一次 NPU 接收中断修复与诊断组合测试中，相对前后两组基线，6 GHz 下载中位数提高 215–298 Mbps，5 GHz 提高 257–362 Mbps。5 GHz 样本较少，各批增益不能相加。[历史对照](docs/README.md)
+- **减少跨核开销，修正统计。** NPU 中断和对应 NAPI 线程同核后，下行 IPI1 次数减少 90.3%。另修正聚合分布、错误率计数，并加固复位流程。这些改动没有独立的带宽增幅数据。
 
-测试链路：一加 13（`PJZ110`，Wi-Fi 7 2×2，`Dozing` 息屏零亮熄屏干扰）↔ XR1710G（Pure-AP Slot B）↔ `fnOS`（10 GbE，`iperf3 -O 2`，独立端口 `5211`）。DL / UL 为手机下载 / 上传，P4 / P8 为 4 / 8 条并行 TCP 流。20 轮有效样本的详细报告见 [XR1710G-20261226-4280407a-BENCHMARK.md](docs/XR1710G-20261226-4280407a-BENCHMARK.md)。
+## 20261227-749c083d 实测
 
-| 频段（带宽 / 功率） | 测试项 | 均值 (Mbps) | 1s 峰值 (Mbps) | 并发 `0xb8` (p50 / p95) | AP CPU 均值范围 / 单核峰值 | 硬件 PER |
-| :--- | :--- | ---: | ---: | :--- | ---: | ---: |
-| **6 GHz**（ch37 `320 MHz` / `30 dBm`） | **DL P4 / P8** (各 3×30s) | **3629.8 / 3639.0** | **3801.0** | `10.9–11.5 / 19.8–21.6 ms` | `5.0–5.2% / 18.1%` | `0.8–2.6%` |
-| **6 GHz**（`Dozing` 息屏） | **UL P4 / P8** (各 2×30s) | **1619.0 / 1869.6** | **2435.0** | `6.4–7.3 / 12.1–12.2 ms` | `1.8–1.9% / 4.2%` | `0.9–2.4%` |
-| **5 GHz**（ch44 `160 MHz` / `30 dBm`） | **DL P4 / P8** (各 3×30s) | **1393.2 / 1350.0** | **1537.4** | `12.0–12.5 / 25.6–26.9 ms` | `2.7–3.0% / 8.6%` | `3.0–3.9%` |
-| **5 GHz**（`Dozing` 息屏） | **UL P4 / P8** (各 2×30s) | **1213.7 / 1288.9** | **1549.8** | `8.4–14.0 / 15.8–57.8 ms` | `1.8% / 3.7%` | `3.6–6.0%` |
+一加 13 ↔ XR1710G 双槽版 B 槽 ↔ 万兆 NAS。每格为三轮 30 秒 TCP 接收端均值，单位 Mbps。P4、P8 分别代表四流、八流。
 
-- 20 轮有效样本内零重关联、`AER = 0/0`、`dmesg` 零告警，测后三频温度 `52 / 50 / 51°C`（`throt = 0`）。
-- **`bridger` 与 PPE 的历史对照**：在同设备历史横向对比（[BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md)）中，缺少 `bridger` 二层卸载的社区路由固件在纯 AP 桥接下 `ppe_bind = 0`，`cpu0` 软中断打满（`87%–94%`），6 GHz 下行被压在 `1.1–1.5 Gbps`；本次 6 GHz 下行各轮均采到 PPE 绑定项，整机 CPU 均值约 `5%`。各版本还有其他差异，不能把全部差距归因于单个组件。
+| 频段 | 下载 P4 | 下载 P8 | 上传 P4 | 上传 P8 |
+|---|---:|---:|---:|---:|
+| 5 GHz · 160 MHz · W68 | 1762.95 | 2002.80 | 1242.34 | 1330.49 |
+| 6 GHz · 320 MHz · W65 下行 / W70 上行 | 3394.48 | 3377.22 | 1802.49 | 2064.90 |
 
----
-
-## 演进路线与各阶段提升
-
-本项目坚持**单变量隔离 → 双槽 A/B 试启动 → 实机复测验证 → 仅合入有实测收益或零回归根因修复**的原则（未见收益或证伪的候选均不合入主干）。
-
-| 阶段 / 里程碑 | 核心优化与修复 | 实测提升与成果 | 专题文档 |
-| :--- | :--- | :--- | :--- |
-| **Phase B → G** | 保留 NPU/PPE + `bridger` 二层卸载；新增 `npu_tx_band_map=2` 将 5G/6G 切至 PCIe0 Gen3 x2（`15.75 Gbps`）；修复 EHT320 BF/HE/RC 并定位 6G eBF 锁 MCS 7 | 6 GHz DL 从无卸载固件的 `1.1–1.5 Gbps`（CPU `~90%`）提升至 **`2.78–3.05 Gbps`**（CPU `~1%`） | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
-| **Phase J v2 / v3** | 开箱固化 `npu_tx_band_map=2`、四核 IRQ 分流、5G 信道 `44` 及 5G/6G 默认关 TX BF；解包修复 `128/129/132/134` 与 24 项上游 `mt76` 修复；`procd` 看门狗协调；RTL8261BE `ethtool -S` | 根除 5G/6G 过夜 Sounding 锁速；开机 `dmesg` 零报错；支持万兆 GDM 硬件计数 | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
-| **多客户端规避 + 6G 发现**（`35267a92` / `588609d`） | NPU 构建默认 `dl_ofdma=0` 规避多客户端小包后 5 GHz 持续锁 MCS 2；6 GHz 默认启用固件卸载主动广播探测响应（`20 TU`） | 消除 5 GHz 多机小包持续掉速；加快 Wi-Fi 6E/7 被动扫描发现 6 GHz 热点 | [XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md) |
-| **NPU 中断与同核亲和**（`7c3da86a` / `7868b954` / `3c7eba3a`） | `MT_RXQ_NPU1` 延迟中断；合并三频 `ALL_STA_INFO` 轮询；修复 `NPU_IRQ_RX_MASK(q)` 跨队列清中断 Bug；`napi/phy0-0` 与 `mt76-npu.0/1` 硬中断同核绑定至 `CPU2/3`；回移 A-MPDU / 64 位 PER 统计修复 | 同机位 A/B/A 6G DL 中位 **`+215~298 Mbps`**、5G DL **`+257~362 Mbps`**；下行 `IPI1` **`-90.3%`**、4 核 CPU **`-11.8%`**；还原真实 16 档聚合统计 | [IRQ 报告](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md) · [亲和报告](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md) |
-| **复位与上游 MT7996 深度加固**（`8bb54d61` → `52803aed`） | 20 项上游 `mt76` 复位/温控/dup-WTBL/NSS/LDPC/探针清理补丁（`9999m`–`9999zf`）；落地 `scripts/check-firmware-artifacts.sh` 离线门禁（校验 `rootfs` `0755 0/0` 与 SquashFS 零 BCJ） | 满载 `0xb8` 丢包率趋零；两轮探索性 600s 长测通过（Slot B `2952 Mbps` / Slot A `2720 Mbps`，`throt=0`） | [复位加固](docs/XR1710G-RESET-RECOVERY-HARDENING.md) · [上游加固](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md) |
-| **全仓 PR 精选硬化**（`20261225-4280407a`） | 分三批实机验证合入 34 项高价值内核/驱动/用户态缺陷修复 + 1 项本地 3 行原生 `luci-app-mlo` RPC 替换：`iwinfo` 32 位高速率溢出、CI 门禁 fail-closed、`mt76` WCID-RCU 发布顺序与 RX/NPU/DMA/IRQ/LED 边界与生命周期修复、Linux 主线 Airoha NPU/PPE 与 `devcoredump` 回移、`rpcd` / `fstools` / `ucode` 资源与悬垂指针修复 | 6G DL **`3639 Mbps`**（1s 峰值 `3801`）、5G DL P4 / P8 均值 **`1393 / 1350 Mbps`**；Slot B 生产确认运行，`AER=0/0`，`dmesg` 零告警 | [2026-12-26 实测报告](docs/XR1710G-20261226-4280407a-BENCHMARK.md) |
-| **NPU A-MSDU 空闲代际老化释放**（`20261227-21d922f5` → **`20261227-749c083d`**，当前最新） | `mt76/9999zzr` 升级至 v2 三态原子状态机（`PKG_RELEASE=18`，`IDLE→ARMED→FIRED→IDLE`）：根除重臂竞态窗口、热路径以单条 `atomic_read_acquire()` 替代 `atomic_xchg()`、新增 `fired` 守恒计数并在 `mt76_npu_queue_cleanup()` 补全清理期即时取消；默认 `8000 µs`，零结构体 ABI 变更 | 300+300 低频 TCP（`TCP_NODELAY`）同启动 A/B/A：`p95` 从 `348.1 → 34.7 ms (-90.0%)`（纯空口 `14.85 ms, -95.5%`）、`>100 ms` 从 `39.7% → 0.00%`；6G UL P8 `2705 Mbps`（`0/64 <2G`，峰值 `3193.5`）、DL P8 `2996 Mbps`；`npu1 armed=fired=510` 精确守恒，`dmesg` 零告警 | [W56 报告](docs/XR1710G-20261227-21d922f5-NPU-AMSDU-AGEOUT.md) · [W62 v2 报告](docs/XR1710G-20261227-749c083d-NPU-AMSDU-AGEOUT-V2.md) |
-
----
+另测 6 GHz 四流连续下载 10 分钟，平均 **3198.52 Mbps**，600 秒均超过 2 Gbps。两个频段的上传均未达标。[52 轮完整报告](docs/XR1710G-749c083d.md)列出了较早的高速上传样本、重启波动和测试局限。
 
 <a id="flashing"></a>
 ## 刷机与快速上线指南
@@ -94,7 +75,7 @@ df -h /tmp
 - **SSH** 将原包上传到 `/tmp/`，先验签并核对目标槽和版本。
 
 ```sh
-bundle=/tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-xr1710g-ab1.tar
+bundle=/tmp/immortalwrt-nijigencg-20261227-749c083d-pure-ap-xr1710g-ab1.tar
 sha256sum "$bundle"
 xr-ab verify "$bundle"
 ```
@@ -115,7 +96,7 @@ xr-ab stage "$bundle" --mode auto --keep-config 1 && xr-ab reboot
 在设备执行 `sysupgrade -b /tmp/old-config.tar.gz`，**先把备份下载到电脑并检查**，重启会清空 `/tmp`。同系列可在 LuCI「系统 → 备份与升级」上传 `.itb`，通过校验后保留配置升级。使用 SSH 时，上传到 `/tmp/` 后执行：
 
 ```sh
-image=/tmp/immortalwrt-nijigencg-20261225-4280407a-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
+image=/tmp/immortalwrt-nijigencg-20261227-749c083d-pure-ap-airoha-an7581-gemtek_xr1710g-squashfs-sysupgrade.itb
 sha256sum "$image"
 sysupgrade -T "$image"
 ```
@@ -161,16 +142,12 @@ wc -l /sys/kernel/debug/ppe/bind
 
 上联插 `wan` 时改查 `ethtool wan`。速率和双工取决于链路两端，射频以实际允许值为准。在有线主机与无线客户端之间持续传输时观察 PPE 表项，空闲时为零属正常，其他设备的表项不能证明当前流已卸载。
 
----
+## 默认设置与取舍
 
-## 已知行为与技术说明
-
-- **默认射频与 NPU 参数（开箱已生效）**：开机自动启用 `npu_tx_band_map=2`（5G/6G 走 PCIe0）、`dl_ofdma=0`（规避多客户端小包导致 5G 锁 MCS 2，如需高密环境测试可修改 `/etc/modules.d/mt7996e`）、5G/6G 默认关闭 TX Beamformer（避免过夜 EHT Sounding 锁速），以及 6G 主动广播探测响应（`20 TU`，可在 UCI 设 `unsol_bcast_probe_resp_interval='0'` 关闭）。
-- **已知观察项**：
-  1. 满载各组的逐轮 Ping p95 均值为 `0xb8` 12.1–57.8 ms、`0x00` 159.0–237.7 ms。仅凭 TOS 值无法确定实际硬件队列或卸载路径。
-  2. 个别冷启动在 2.4 GHz 入桥重连大量 IoT 设备时可能偶发 1 次上游 `mt7996_mac_tx_free` `WARN_ON_ONCE`，不影响稳态队列与吞吐，正持续跟踪。
-
----
+- `npu_tx_band_map=2` 将 5、6 GHz 发送映射到 WDMA0。NPU A-MSDU 空闲释放默认 8000 µs。
+- `dl_ofdma=0` 用于规避 5 GHz 持续降速。它会关闭**全部三个频段**的下行 OFDMA，密集终端场景可能损失效率。[双机对照](docs/XR1710G-MU-SLOWDOWN.md)
+- 5、6 GHz 为兼容性关闭发射波束成形，保留接收能力。6 GHz 主动广播探测响应间隔为 20 TU。请按当地允许的频段和功率配置。
+- 旧版在大量终端开机重连时偶发 `mt7996_mac_tx_free` 告警，与吞吐变化的关系尚未证实。
 
 ## 自行编译与门禁验证
 
@@ -201,19 +178,7 @@ staging_dir/host/bin/fwtool -i - "$out"/*-gemtek_xr1710g-squashfs-sysupgrade.itb
 
 输出目录应只含一份匹配的镜像，核对 `supported_devices` 为 `gemtek,xr1710g`。
 
----
-
-## 专题文档索引
-
-| 文档 | 内容说明 |
-| :--- | :--- |
-| [docs/XR1710G-20261226-4280407a-BENCHMARK.md](docs/XR1710G-20261226-4280407a-BENCHMARK.md) | 最新 `20261225-4280407a` 生产固件 6 GHz + 5 GHz 完整基准报告 |
-| [docs/BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) | 历史社区固件（YYH / LEDE）横向对比与 Phase G PCIe0 / eBF 分析 |
-| [docs/XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md) | 多客户端小包引发 5 GHz 锁 MCS 2 复现与 `dl_ofdma=0` 规避记录 |
-| [docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md) | Airoha NPU RX IRQ 掩码修复（`9999-41`）同机位 A/B/A 对照报告 |
-| [docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md) | NPU NAPI 同核亲和与 MT7996 A-MPDU / PER 统计纠偏实测 |
-| [docs/XR1710G-RESET-RECOVERY-HARDENING.md](docs/XR1710G-RESET-RECOVERY-HARDENING.md) | MT7996 / NPU 整芯片复位与 L1 SER 异常恢复加固 |
-| [docs/XR1710G-UPSTREAM-MT7996-HARDENING.md](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md) | 上游 MT7996 温控 / 探针清理 / dup-WTBL / NSS / LDPC 批次加固记录 |
+[技术报告与平台资料索引](docs/README.md) · [版本变更](CHANGELOG.md)
 
 ## 鸣谢与协议
 
