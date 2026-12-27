@@ -15,14 +15,14 @@ An independently maintained **ImmortalWrt Pure-AP Wi-Fi 7 firmware** for the **G
 
 ---
 
-## Latest Releases (`20261225-4280407a`)
+## Latest Releases (`20261227-21d922f5`)
 
 Prebuilt images and checksums are published on [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases). **[Check your layout before downloading](#flashing).** Neither file is a factory installer.
 
 | Bootloader | Latest Release | Format & SHA-256 |
 | :--- | :--- | :--- |
-| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261225-4280407a`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261225-4280407a) | Ed25519-signed dual-slot bundle (`xr-ab` trial boot + watchdog auto-rollback)<br>`.tar`: `bef1170e861b03d22eaa76a1ddabf385d66526c4dd16ad5e11d4a97caa25483d` |
-| **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261225-4280407a`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261225-4280407a) | Standard `squashfs-sysupgrade.itb` (with `fwtool` metadata)<br>`.itb`: `480ce87edf1cdb92aa872473806a9edee78af90592ef043f440455730912212c` |
+| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-21d922f5`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-21d922f5) | Ed25519-signed dual-slot bundle (`xr-ab` trial boot + watchdog auto-rollback)<br>`.tar`: `c111e3acd5b6af17ed84afb7908ca7e26f441631fe3b92fdb7401a326f382219` |
+| **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-21d922f5`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-21d922f5) | Standard `squashfs-sysupgrade.itb` (with `fwtool` metadata)<br>`.itb`: `555b5b75bfaf3ca09a4af700f7261e4b8eaf7dee8e3e605414d0031a9396d660` |
 
 ---
 
@@ -53,7 +53,8 @@ Every change is isolated, trial-booted on the spare A/B slot, hardware-verified,
 | **MU Mitigation + 6G Discovery** (`35267a92` / `588609d`) | Default `dl_ofdma=0` on NPU Pure-AP builds; firmware-offloaded 6 GHz unsolicited broadcast Probe Response (`20 TU`) | Prevents persistent 5 GHz MCS 2 collapse after multi-client small-packet bursts; faster 6 GHz discovery | [XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md) |
 | **NPU IRQ & Affinity** (`7c3da86a` / `7868b954` / `3c7eba3a`) | `MT_RXQ_NPU1` deferred IRQs; coalesced `ALL_STA_INFO` polls; `NPU_IRQ_RX_MASK(q)` cross-queue W1C fix (`9999-41`); NPU NAPI / IRQ co-location on `CPU2/3`; 16-bucket A-MPDU & 64-bit PER fixes | A/B/A 6G DL **`+215 to +298 Mbps`**, 5G DL **`+257 to +362 Mbps`**; DL `IPI1` **`-90.3%`**, 4-core CPU **`-11.8%`** | [IRQ Report](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md) · [Affinity Report](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md) |
 | **Reset & Upstream MT7996 Hardening** (`8bb54d61` → `52803aed`) | 20 surgical upstream `mt76` reset/thermal/probe-teardown/dup-WTBL/NSS/LDPC fixes (`9999m`–`9999zf`); `scripts/check-firmware-artifacts.sh` CI gate (`0755 0/0` + XZ zero-BCJ) | Near-zero `0xb8` packet loss under full load; exploratory 600s soaks passed (`2952` / `2720 Mbps`, `throt=0`) | [Reset Hardening](docs/XR1710G-RESET-RECOVERY-HARDENING.md) · [Upstream Hardening](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md) |
-| **Repo-Wide Hardening** (**`20261225-4280407a`**, Latest) | 34 staged hardware-confirmed fixes across kernel/driver/userspace + 3-line native `luci-app-mlo` RPC fix: 32-bit `iwinfo` bitrate, fail-closed CI gate, `mt76` WCID-RCU ordering & RX/NPU/DMA/IRQ/LED unwind fixes, mainline Airoha NPU/PPE & `devcoredump` backports, `rpcd`/`fstools`/`ucode` lifetime fixes | 6G DL **`3639 Mbps`** (1s peak `3801`), 5G DL P4 / P8 means **`1393 / 1350 Mbps`**; confirmed on prod Slot B, `AER=0/0`, zero warnings | [2026-12-26 Benchmark](docs/XR1710G-20261226-4280407a-BENCHMARK.md) |
+| **Repo-Wide Hardening** (`20261225-4280407a`) | 34 staged hardware-confirmed fixes across kernel/driver/userspace + 3-line native `luci-app-mlo` RPC fix: 32-bit `iwinfo` bitrate, fail-closed CI gate, `mt76` WCID-RCU ordering & RX/NPU/DMA/IRQ/LED unwind fixes, mainline Airoha NPU/PPE & `devcoredump` backports, `rpcd`/`fstools`/`ucode` lifetime fixes | 6G DL **`3639 Mbps`** (1s peak `3801`), 5G DL P4 / P8 means **`1393 / 1350 Mbps`**; confirmed on prod Slot B, `AER=0/0`, zero warnings | [2026-12-26 Benchmark](docs/XR1710G-20261226-4280407a-BENCHMARK.md) |
+| **NPU A-MSDU Idle Ageout** (**`20261227-21d922f5`**, Latest) | Added `mt76/9999zzr` (`PKG_RELEASE=17`): idle-only (`done < budget`) generation-checked `hrtimer` ageout on `MT_RXQ_NPU0/1` (default `8000 µs`, 4.53× over empirical `1.767 ms` max across 311,644 subframes); zero struct ABI change, full CCMP PN / A-MSDU / PPE offload preserved | 300+300 low-rate TCP (`TCP_NODELAY`) same-boot A/B/A: `p95` **`352.2 → 34.0 ms (-90.3%)`** (wire `15.0 ms, -95.5%`), `>100 ms` **`51.3% → 0.00%`**; 6G DL 600s soak **`3117 Mbps`** (`0/600 <2G`, 45 idle fires); 6G UL P8 `2736 Mbps` | [W56 Verification](docs/XR1710G-20261227-21d922f5-NPU-AMSDU-AGEOUT.md) |
 
 ---
 

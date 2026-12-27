@@ -15,14 +15,14 @@
 
 ---
 
-## 最新固件下载（`20261225-4280407a`）
+## 最新固件下载（`20261227-21d922f5`）
 
 预编译固件与校验和均发布在 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)，**[下载前先核对分区与槽位](#flashing)**。两个包都不能从原厂系统直接安装。
 
 | 适用引导 | 最新版本 | 说明与校验（SHA-256） |
 | :--- | :--- | :--- |
-| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261225-4280407a`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261225-4280407a) | Ed25519 签名双槽包（支持试运行 + 看门狗自动回滚）<br>`.tar`: `bef1170e861b03d22eaa76a1ddabf385d66526c4dd16ad5e11d4a97caa25483d` |
-| **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261225-4280407a`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261225-4280407a) | 标准 `squashfs-sysupgrade.itb`（含 `fwtool` 元数据）<br>`.itb`: `480ce87edf1cdb92aa872473806a9edee78af90592ef043f440455730912212c` |
+| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-21d922f5`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-21d922f5) | Ed25519 签名双槽包（支持试运行 + 看门狗自动回滚）<br>`.tar`: `c111e3acd5b6af17ed84afb7908ca7e26f441631fe3b92fdb7401a326f382219` |
+| **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-21d922f5`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-21d922f5) | 标准 `squashfs-sysupgrade.itb`（含 `fwtool` 元数据）<br>`.itb`: `555b5b75bfaf3ca09a4af700f7261e4b8eaf7dee8e3e605414d0031a9396d660` |
 
 ---
 
@@ -53,7 +53,8 @@
 | **多客户端规避 + 6G 发现**（`35267a92` / `588609d`） | NPU 构建默认 `dl_ofdma=0` 规避多客户端小包后 5 GHz 持续锁 MCS 2；6 GHz 默认启用固件卸载主动广播探测响应（`20 TU`） | 消除 5 GHz 多机小包持续掉速；加快 Wi-Fi 6E/7 被动扫描发现 6 GHz 热点 | [XR1710G-MU-SLOWDOWN.md](docs/XR1710G-MU-SLOWDOWN.md) |
 | **NPU 中断与同核亲和**（`7c3da86a` / `7868b954` / `3c7eba3a`） | `MT_RXQ_NPU1` 延迟中断；合并三频 `ALL_STA_INFO` 轮询；修复 `NPU_IRQ_RX_MASK(q)` 跨队列清中断 Bug；`napi/phy0-0` 与 `mt76-npu.0/1` 硬中断同核绑定至 `CPU2/3`；回移 A-MPDU / 64 位 PER 统计修复 | 同机位 A/B/A 6G DL 中位 **`+215~298 Mbps`**、5G DL **`+257~362 Mbps`**；下行 `IPI1` **`-90.3%`**、4 核 CPU **`-11.8%`**；还原真实 16 档聚合统计 | [IRQ 报告](docs/XR1710G-NPU-RX-IRQ-BENCHMARK.md) · [亲和报告](docs/XR1710G-NPU-NAPI-AFFINITY-AND-STATS.md) |
 | **复位与上游 MT7996 深度加固**（`8bb54d61` → `52803aed`） | 20 项上游 `mt76` 复位/温控/dup-WTBL/NSS/LDPC/探针清理补丁（`9999m`–`9999zf`）；落地 `scripts/check-firmware-artifacts.sh` 离线门禁（校验 `rootfs` `0755 0/0` 与 SquashFS 零 BCJ） | 满载 `0xb8` 丢包率趋零；两轮探索性 600s 长测通过（Slot B `2952 Mbps` / Slot A `2720 Mbps`，`throt=0`） | [复位加固](docs/XR1710G-RESET-RECOVERY-HARDENING.md) · [上游加固](docs/XR1710G-UPSTREAM-MT7996-HARDENING.md) |
-| **全仓 PR 精选硬化**（**`20261225-4280407a`**，当前最新） | 分三批实机验证合入 34 项高价值内核/驱动/用户态缺陷修复 + 1 项本地 3 行原生 `luci-app-mlo` RPC 替换：`iwinfo` 32 位高速率溢出、CI 门禁 fail-closed、`mt76` WCID-RCU 发布顺序与 RX/NPU/DMA/IRQ/LED 边界与生命周期修复、Linux 主线 Airoha NPU/PPE 与 `devcoredump` 回移、`rpcd` / `fstools` / `ucode` 资源与悬垂指针修复 | 6G DL **`3639 Mbps`**（1s 峰值 `3801`）、5G DL P4 / P8 均值 **`1393 / 1350 Mbps`**；Slot B 生产确认运行，`AER=0/0`，`dmesg` 零告警 | [2026-12-26 实测报告](docs/XR1710G-20261226-4280407a-BENCHMARK.md) |
+| **全仓 PR 精选硬化**（`20261225-4280407a`） | 分三批实机验证合入 34 项高价值内核/驱动/用户态缺陷修复 + 1 项本地 3 行原生 `luci-app-mlo` RPC 替换：`iwinfo` 32 位高速率溢出、CI 门禁 fail-closed、`mt76` WCID-RCU 发布顺序与 RX/NPU/DMA/IRQ/LED 边界与生命周期修复、Linux 主线 Airoha NPU/PPE 与 `devcoredump` 回移、`rpcd` / `fstools` / `ucode` 资源与悬垂指针修复 | 6G DL **`3639 Mbps`**（1s 峰值 `3801`）、5G DL P4 / P8 均值 **`1393 / 1350 Mbps`**；Slot B 生产确认运行，`AER=0/0`，`dmesg` 零告警 | [2026-12-26 实测报告](docs/XR1710G-20261226-4280407a-BENCHMARK.md) |
+| **NPU A-MSDU 空闲代际老化释放**（**`20261227-21d922f5`**，当前最新） | 新增 `mt76/9999zzr`（`PKG_RELEASE=17`）：仅针对 `MT_RXQ_NPU0/1` 在 `done < budget` 空闲轮询启用带代际校验的 `hrtimer`（默认 `8000 µs`，基于 311,644 样本 `max=1.767 ms` 4.53× 余量），完整保留 CCMP PN / A-MSDU / PPE 卸载且零结构体 ABI 变更 | 300+300 低频 TCP（`TCP_NODELAY`）同启动 A/B/A：`p95` 从 `352.2 → 34.0 ms (-90.3%)`（纯空口 `15.0 ms, -95.5%`）、`>100 ms` 从 `51.3% → 0.00%`；6G DL 600s 连续 `3117 Mbps`（`0/600 <2G`、`npu1` 仅触发 45 次、热路径零开销）；6G UL P8 `2736 Mbps` | [W56 验收报告](docs/XR1710G-20261227-21d922f5-NPU-AMSDU-AGEOUT.md) |
 
 ---
 
