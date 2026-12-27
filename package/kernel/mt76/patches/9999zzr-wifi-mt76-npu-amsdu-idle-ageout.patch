@@ -11,16 +11,18 @@ Empirical Q23 measurements across 311,644 real host-only multi-subframe
 A-MSDU subframes showed 21.75% legitimately span NAPI polls, with 100%
 completing within 1.767 ms (>5 ms: 0). Add an idle-only, generation-checked
 hrtimer ageout exclusively for MT_RXQ_NPU0/1:
-- Zero hot-path overhead when busy (only armed when done < budget and a
-  parked head exists with no pending flush).
+- 3-state atomic FSM (IDLE -> ARMED -> FIRED -> IDLE) eliminates the v1
+  ordering window between pending_flush and hrtimer_active(), and replaces
+  the per-poll atomic_xchg() LL/SC with a single acquire read on the busy path.
 - Preserves full CCMP PN replay checking, CVE-2020-26145 protection, A-MSDU
   reassembly, and NPU/PPE offload.
 - Zero mt76_dev / mt76_phy struct ABI changes.
 - Default npu_amsdu_ageout_us=8000 (4.53x margin over observed 1.767 ms max);
   writable at runtime (0 disables) with read-only npu_amsdu_ageout_stats.
-- Track owner separately from active dev pointer so teardown always cancels
-  the hrtimer again after napi_disable().
+- Cancels hrtimer in mt76_npu_rx_irq_release(), post-netif_napi_del() in
+  mt76_npu_queue_cleanup(), and finally in mt76_npu_deinit().
 
+---
 --- a/mt76.h
 +++ b/mt76.h
 @@ -1727,7 +1727,15 @@
@@ -101,7 +103,7 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
  #include <net/flow_offload.h>
  #include <net/pkt_cls.h>
  
-@@ -15,6 +17,103 @@
+@@ -15,6 +17,116 @@
  #define MT76_NPU_RX_BUF_SIZE	(1800 + \
  				 SKB_DATA_ALIGN(sizeof(struct skb_shared_info)))
  
@@ -111,6 +113,12 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +static unsigned int npu_amsdu_ageout_us = 8000;
 +module_param(npu_amsdu_ageout_us, uint, 0644);
 +
++enum mt76_npu_ageout_fsm {
++	MT76_NPU_AGEOUT_IDLE = 0,
++	MT76_NPU_AGEOUT_ARMED = 1,
++	MT76_NPU_AGEOUT_FIRED = 2,
++};
++
 +struct mt76_npu_ageout_state {
 +	struct mt76_dev *dev;
 +	struct mt76_dev *owner;
@@ -119,9 +127,9 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +	u32 gen[__MT_MAX_BAND];
 +	u32 armed_gen[__MT_MAX_BAND];
 +	u8 armed_mask;
-+	atomic_t pending_flush;
++	atomic_t state;
 +	u64 armed;
-+	u64 fired;
++	atomic64_t fired;
 +	u64 flushed;
 +	u64 gen_skipped;
 +	u64 empty_skipped;
@@ -150,8 +158,13 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +	if (!dev)
 +		return HRTIMER_NORESTART;
 +
-+	age->fired++;
-+	atomic_set(&age->pending_flush, 1);
++	if (atomic_cmpxchg(&age->state,
++				   MT76_NPU_AGEOUT_ARMED,
++				   MT76_NPU_AGEOUT_FIRED) !=
++	    MT76_NPU_AGEOUT_ARMED)
++		return HRTIMER_NORESTART;
++
++	atomic64_inc(&age->fired);
 +	napi_schedule(&dev->napi[age->qid]);
 +
 +	return HRTIMER_NORESTART;
@@ -170,7 +183,7 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +
 +	WRITE_ONCE(age->dev, NULL);
 +	hrtimer_cancel(&age->timer);
-+	atomic_set(&age->pending_flush, 0);
++	atomic_set(&age->state, MT76_NPU_AGEOUT_IDLE);
 +	age->armed_mask = 0;
 +	if (final)
 +		WRITE_ONCE(age->owner, NULL);
@@ -187,8 +200,10 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +		"npu1 armed=%llu fired=%llu flushed=%llu gen_skipped=%llu empty_skipped=%llu\n",
 +		READ_ONCE(npu_amsdu_ageout_us),
 +		(long long)atomic64_read(&mt76_ccmp_pn_replay_drops),
-+		a0->armed, a0->fired, a0->flushed, a0->gen_skipped, a0->empty_skipped,
-+		a1->armed, a1->fired, a1->flushed, a1->gen_skipped, a1->empty_skipped);
++		a0->armed, (unsigned long long)atomic64_read(&a0->fired),
++		a0->flushed, a0->gen_skipped, a0->empty_skipped,
++		a1->armed, (unsigned long long)atomic64_read(&a1->fired),
++		a1->flushed, a1->gen_skipped, a1->empty_skipped);
 +}
 +
 +static int mt76_npu_ageout_stats_set(const char *val, const struct kernel_param *kp)
@@ -205,7 +220,18 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
  int mt76_npu_fill_rx_queue(struct mt76_dev *dev, struct mt76_queue *q)
  {
  	int nframes = 0;
-@@ -268,6 +367,7 @@
+@@ -54,6 +166,10 @@
+ 
+ void mt76_npu_queue_cleanup(struct mt76_dev *dev, struct mt76_queue *q)
+ {
++	int qid = q - &dev->q_rx[0];
++
++	mt76_npu_ageout_cancel(dev, qid - MT_RXQ_NPU0, false);
++
+ 	spin_lock_bh(&q->lock);
+ 	while (q->queued > 0) {
+ 		struct mt76_queue_entry *e = &q->entry[q->tail];
+@@ -268,6 +384,7 @@
  	struct mt76_dev *dev = mt76_priv(napi->dev);
  	enum mt76_rxq_id qid = napi - dev->napi;
  	struct mt76_queue *q = &dev->q_rx[qid];
@@ -213,14 +239,15 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
  	struct airoha_npu *npu;
  	int done = 0;
  
-@@ -295,10 +395,61 @@
+@@ -295,10 +412,64 @@
  		done++;
  	}
  
 +	if (idx >= 0 && idx < (int)ARRAY_SIZE(mt76_npu_ageout)) {
 +		struct mt76_npu_ageout_state *age = &mt76_npu_ageout[idx];
 +
-+		if (unlikely(atomic_xchg(&age->pending_flush, 0))) {
++		if (unlikely(atomic_read_acquire(&age->state) ==
++			     MT76_NPU_AGEOUT_FIRED)) {
 +			u8 mask = age->armed_mask;
 +			int i;
 +
@@ -235,6 +262,7 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +						&age->gen_skipped,
 +						&age->empty_skipped);
 +			}
++			atomic_set_release(&age->state, MT76_NPU_AGEOUT_IDLE);
 +		}
 +	}
 +
@@ -243,14 +271,13 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
  		mt76_rx_poll_complete(dev, qid, napi);
  	mt76_npu_fill_rx_queue(dev, q);
 +
-+	/* Idle-only ageout arming: zero overhead while busy or no parked head. */
++	/* Idle-only ageout arming: state machine prevents armed_gen/mask overwrite. */
 +	if (done < budget && idx >= 0 && idx < (int)ARRAY_SIZE(mt76_npu_ageout)) {
 +		unsigned int tau_us = READ_ONCE(npu_amsdu_ageout_us);
 +		struct mt76_npu_ageout_state *age = &mt76_npu_ageout[idx];
 +
 +		if (tau_us && READ_ONCE(age->dev) == dev &&
-+		    !atomic_read(&age->pending_flush) &&
-+		    !hrtimer_active(&age->timer)) {
++		    atomic_read(&age->state) == MT76_NPU_AGEOUT_IDLE) {
 +			u8 mask = 0;
 +			int i;
 +
@@ -267,6 +294,8 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +
 +				age->armed_mask = mask;
 +				age->armed++;
++				atomic_set_release(&age->state,
++						   MT76_NPU_AGEOUT_ARMED);
 +				hrtimer_start(&age->timer, ns_to_ktime(ns),
 +					      HRTIMER_MODE_REL_PINNED);
 +			}
@@ -275,7 +304,7 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
  out:
  	if (done < budget && napi_complete_done(napi, done))
  		dev->drv->rx_poll_complete(dev, qid);
-@@ -434,6 +585,18 @@
+@@ -434,6 +605,19 @@
  	q->npu_irq = irq;
  	q->npu_irq_requested = true;
  
@@ -284,7 +313,8 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
 +
 +		memset(age, 0, sizeof(*age));
 +		age->qid = qid;
-+		atomic_set(&age->pending_flush, 0);
++		atomic_set(&age->state, MT76_NPU_AGEOUT_IDLE);
++		atomic64_set(&age->fired, 0);
 +		hrtimer_setup(&age->timer, mt76_npu_amsdu_ageout_cb,
 +			      CLOCK_MONOTONIC, HRTIMER_MODE_REL_PINNED);
 +		WRITE_ONCE(age->owner, dev);
@@ -294,7 +324,7 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
  	mt76_npu_fill_rx_queue(dev, q);
  	napi_enable(&dev->napi[qid]);
  out:
-@@ -445,6 +608,9 @@
+@@ -445,6 +629,9 @@
  
  void mt76_npu_rx_irq_release(struct mt76_dev *dev, struct mt76_queue *q)
  {
@@ -304,7 +334,7 @@ hrtimer ageout exclusively for MT_RXQ_NPU0/1:
  	if (!q->npu_irq_requested)
  		return;
  
-@@ -654,6 +820,9 @@
+@@ -654,6 +841,9 @@
  	struct airoha_ppe_dev *ppe_dev;
  	struct airoha_npu *npu;
  
