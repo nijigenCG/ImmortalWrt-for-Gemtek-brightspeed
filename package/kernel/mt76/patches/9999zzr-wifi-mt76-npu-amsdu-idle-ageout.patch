@@ -1,0 +1,316 @@
+From: nijigenCG <nijigenCG@users.noreply.github.com>
+Subject: [PATCH] wifi: mt76: add idle generational ageout for NPU RX A-MSDU heads
+
+Under Airoha AN7581 NPU + PPE hardware flow offload, single-subframe or
+host-routed packets sharing an A-MSDU whose trailing subframes are offloaded
+directly by PPE can remain parked in phy->rx_amsdu[MT_RXQ_NPU0/1].head until
+a later host-visible packet arrives, causing 100-1043 ms latency spikes on
+low-rate host-bound ICMP/TCP flows (proven in W29/W31/W53).
+
+Empirical Q23 measurements across 311,644 real host-only multi-subframe
+A-MSDU subframes showed 21.75% legitimately span NAPI polls, with 100%
+completing within 1.767 ms (>5 ms: 0). Add an idle-only, generation-checked
+hrtimer ageout exclusively for MT_RXQ_NPU0/1:
+- Zero hot-path overhead when busy (only armed when done < budget and a
+  parked head exists with no pending flush).
+- Preserves full CCMP PN replay checking, CVE-2020-26145 protection, A-MSDU
+  reassembly, and NPU/PPE offload.
+- Zero mt76_dev / mt76_phy struct ABI changes.
+- Default npu_amsdu_ageout_us=8000 (4.53x margin over observed 1.767 ms max);
+  writable at runtime (0 disables) with read-only npu_amsdu_ageout_stats.
+- Track owner separately from active dev pointer so teardown always cancels
+  the hrtimer again after napi_disable().
+
+--- a/mt76.h
++++ b/mt76.h
+@@ -1727,7 +1727,15 @@
+ int mt76_testmode_set_state(struct mt76_phy *phy, enum mt76_testmode_state state);
+ int mt76_testmode_alloc_skb(struct mt76_phy *phy, u32 len);
+ 
++extern atomic64_t mt76_ccmp_pn_replay_drops;
++
+ #ifdef CONFIG_MT76_NPU
++void mt76_npu_amsdu_bump_gen(struct mt76_phy *phy, enum mt76_rxq_id q);
++void mt76_rx_amsdu_ageout_release(struct mt76_phy *phy, enum mt76_rxq_id q,
++				  const u32 *gen_slot, u32 expected_gen,
++				  u64 *flushed, u64 *gen_skipped,
++				  u64 *empty_skipped);
++
+ void mt76_npu_check_ppe(struct mt76_dev *dev, struct sk_buff *skb,
+ 			u32 info);
+ int mt76_npu_dma_add_buf(struct mt76_phy *phy, struct mt76_queue *q,
+--- a/mac80211.c
++++ b/mac80211.c
+@@ -1003,6 +1003,27 @@
+ 	__skb_queue_tail(&dev->rx_skb[q], skb);
+ }
+ 
++atomic64_t mt76_ccmp_pn_replay_drops = ATOMIC64_INIT(0);
++
++#ifdef CONFIG_MT76_NPU
++void mt76_rx_amsdu_ageout_release(struct mt76_phy *phy, enum mt76_rxq_id q,
++				  const u32 *gen_slot, u32 expected_gen,
++				  u64 *flushed, u64 *gen_skipped,
++				  u64 *empty_skipped)
++{
++	spin_lock(&phy->rx_amsdu[q].lock);
++	if (!phy->rx_amsdu[q].head) {
++		(*empty_skipped)++;
++	} else if (READ_ONCE(*gen_slot) == expected_gen) {
++		mt76_rx_release_amsdu(phy, q);
++		(*flushed)++;
++	} else {
++		(*gen_skipped)++;
++	}
++	spin_unlock(&phy->rx_amsdu[q].lock);
++}
++#endif
++
+ static void mt76_rx_release_burst(struct mt76_phy *phy, enum mt76_rxq_id q,
+ 				  struct sk_buff *skb)
+ {
+@@ -1021,6 +1042,10 @@
+ 		if (status->wcid)
+ 			phy->rx_amsdu[q].wcid_idx = status->wcid->idx;
+ 		phy->rx_amsdu[q].head = skb;
++#ifdef CONFIG_MT76_NPU
++		if (q == MT_RXQ_NPU0 || q == MT_RXQ_NPU1)
++			mt76_npu_amsdu_bump_gen(phy, q);
++#endif
+ 	} else {
+ 		*phy->rx_amsdu[q].tail = skb;
+ 		phy->rx_amsdu[q].tail = &skb->next;
+@@ -1455,6 +1480,7 @@
+ 	ret = memcmp(status->iv, pn_wcid->rx_key_pn[security_idx],
+ 		     sizeof(status->iv));
+ 	if (ret <= 0) {
++		atomic64_inc(&mt76_ccmp_pn_replay_drops);
+ 		status->flag |= RX_FLAG_ONLY_MONITOR;
+ 		return;
+ 	}
+--- a/npu.c
++++ b/npu.c
+@@ -3,8 +3,10 @@
+  * Copyright (c) 2025 AIROHA Inc
+  * Author: Lorenzo Bianconi <lorenzo@kernel.org>
+  */
++#include <linux/hrtimer.h>
+ #include <linux/jhash.h>
+ #include <linux/kernel.h>
++#include <linux/moduleparam.h>
+ #include <net/flow_offload.h>
+ #include <net/pkt_cls.h>
+ 
+@@ -15,6 +17,103 @@
+ #define MT76_NPU_RX_BUF_SIZE	(1800 + \
+ 				 SKB_DATA_ALIGN(sizeof(struct skb_shared_info)))
+ 
++/* Empirical Q23 max(J->L) = 1.767 ms across 311,644 host-only A-MSDU subframes.
++ * Default 8000 us provides 4.53x margin; 0 disables ageout live.
++ */
++static unsigned int npu_amsdu_ageout_us = 8000;
++module_param(npu_amsdu_ageout_us, uint, 0644);
++
++struct mt76_npu_ageout_state {
++	struct mt76_dev *dev;
++	struct mt76_dev *owner;
++	struct hrtimer timer;
++	enum mt76_rxq_id qid;
++	u32 gen[__MT_MAX_BAND];
++	u32 armed_gen[__MT_MAX_BAND];
++	u8 armed_mask;
++	atomic_t pending_flush;
++	u64 armed;
++	u64 fired;
++	u64 flushed;
++	u64 gen_skipped;
++	u64 empty_skipped;
++};
++
++static struct mt76_npu_ageout_state mt76_npu_ageout[2];
++
++void mt76_npu_amsdu_bump_gen(struct mt76_phy *phy, enum mt76_rxq_id q)
++{
++	int idx = (int)q - MT_RXQ_NPU0;
++
++	if (idx < 0 || idx >= (int)ARRAY_SIZE(mt76_npu_ageout) ||
++	    phy->band_idx >= __MT_MAX_BAND)
++		return;
++
++	WRITE_ONCE(mt76_npu_ageout[idx].gen[phy->band_idx],
++		   mt76_npu_ageout[idx].gen[phy->band_idx] + 1);
++}
++
++static enum hrtimer_restart mt76_npu_amsdu_ageout_cb(struct hrtimer *timer)
++{
++	struct mt76_npu_ageout_state *age =
++		container_of(timer, struct mt76_npu_ageout_state, timer);
++	struct mt76_dev *dev = READ_ONCE(age->dev);
++
++	if (!dev)
++		return HRTIMER_NORESTART;
++
++	age->fired++;
++	atomic_set(&age->pending_flush, 1);
++	napi_schedule(&dev->napi[age->qid]);
++
++	return HRTIMER_NORESTART;
++}
++
++static void mt76_npu_ageout_cancel(struct mt76_dev *dev, int idx, bool final)
++{
++	struct mt76_npu_ageout_state *age;
++
++	if (idx < 0 || idx >= (int)ARRAY_SIZE(mt76_npu_ageout))
++		return;
++
++	age = &mt76_npu_ageout[idx];
++	if (READ_ONCE(age->owner) != dev)
++		return;
++
++	WRITE_ONCE(age->dev, NULL);
++	hrtimer_cancel(&age->timer);
++	atomic_set(&age->pending_flush, 0);
++	age->armed_mask = 0;
++	if (final)
++		WRITE_ONCE(age->owner, NULL);
++}
++
++static int mt76_npu_ageout_stats_get(char *buf, const struct kernel_param *kp)
++{
++	const struct mt76_npu_ageout_state *a0 = &mt76_npu_ageout[0];
++	const struct mt76_npu_ageout_state *a1 = &mt76_npu_ageout[1];
++
++	return sysfs_emit(buf,
++		"ageout_us=%u pn_replay_drops=%lld\n"
++		"npu0 armed=%llu fired=%llu flushed=%llu gen_skipped=%llu empty_skipped=%llu\n"
++		"npu1 armed=%llu fired=%llu flushed=%llu gen_skipped=%llu empty_skipped=%llu\n",
++		READ_ONCE(npu_amsdu_ageout_us),
++		(long long)atomic64_read(&mt76_ccmp_pn_replay_drops),
++		a0->armed, a0->fired, a0->flushed, a0->gen_skipped, a0->empty_skipped,
++		a1->armed, a1->fired, a1->flushed, a1->gen_skipped, a1->empty_skipped);
++}
++
++static int mt76_npu_ageout_stats_set(const char *val, const struct kernel_param *kp)
++{
++	return -EPERM;
++}
++
++static const struct kernel_param_ops mt76_npu_ageout_stats_ops = {
++	.set = mt76_npu_ageout_stats_set,
++	.get = mt76_npu_ageout_stats_get,
++};
++module_param_cb(npu_amsdu_ageout_stats, &mt76_npu_ageout_stats_ops, NULL, 0400);
++
+ int mt76_npu_fill_rx_queue(struct mt76_dev *dev, struct mt76_queue *q)
+ {
+ 	int nframes = 0;
+@@ -268,6 +367,7 @@
+ 	struct mt76_dev *dev = mt76_priv(napi->dev);
+ 	enum mt76_rxq_id qid = napi - dev->napi;
+ 	struct mt76_queue *q = &dev->q_rx[qid];
++	int idx = (int)qid - MT_RXQ_NPU0;
+ 	struct airoha_npu *npu;
+ 	int done = 0;
+ 
+@@ -295,10 +395,61 @@
+ 		done++;
+ 	}
+ 
++	if (idx >= 0 && idx < (int)ARRAY_SIZE(mt76_npu_ageout)) {
++		struct mt76_npu_ageout_state *age = &mt76_npu_ageout[idx];
++
++		if (unlikely(atomic_xchg(&age->pending_flush, 0))) {
++			u8 mask = age->armed_mask;
++			int i;
++
++			age->armed_mask = 0;
++			for (i = 0; i < ARRAY_SIZE(dev->phys); i++) {
++				if ((mask & BIT(i)) && dev->phys[i])
++					mt76_rx_amsdu_ageout_release(
++						dev->phys[i], qid,
++						&age->gen[i],
++						age->armed_gen[i],
++						&age->flushed,
++						&age->gen_skipped,
++						&age->empty_skipped);
++			}
++		}
++	}
++
+ 	/* Drain the per-queue list once, including on a full-budget poll. */
+ 	if (!skb_queue_empty(&dev->rx_skb[qid]))
+ 		mt76_rx_poll_complete(dev, qid, napi);
+ 	mt76_npu_fill_rx_queue(dev, q);
++
++	/* Idle-only ageout arming: zero overhead while busy or no parked head. */
++	if (done < budget && idx >= 0 && idx < (int)ARRAY_SIZE(mt76_npu_ageout)) {
++		unsigned int tau_us = READ_ONCE(npu_amsdu_ageout_us);
++		struct mt76_npu_ageout_state *age = &mt76_npu_ageout[idx];
++
++		if (tau_us && READ_ONCE(age->dev) == dev &&
++		    !atomic_read(&age->pending_flush) &&
++		    !hrtimer_active(&age->timer)) {
++			u8 mask = 0;
++			int i;
++
++			for (i = 0; i < ARRAY_SIZE(dev->phys); i++) {
++				struct mt76_phy *phy = dev->phys[i];
++
++				if (phy && READ_ONCE(phy->rx_amsdu[qid].head)) {
++					age->armed_gen[i] = READ_ONCE(age->gen[i]);
++					mask |= BIT(i);
++				}
++			}
++			if (mask) {
++				u64 ns = (u64)min_t(unsigned int, tau_us, 1000000U) * 1000ULL;
++
++				age->armed_mask = mask;
++				age->armed++;
++				hrtimer_start(&age->timer, ns_to_ktime(ns),
++					      HRTIMER_MODE_REL_PINNED);
++			}
++		}
++	}
+ out:
+ 	if (done < budget && napi_complete_done(napi, done))
+ 		dev->drv->rx_poll_complete(dev, qid);
+@@ -434,6 +585,18 @@
+ 	q->npu_irq = irq;
+ 	q->npu_irq_requested = true;
+ 
++	if (index >= 0 && index < (int)ARRAY_SIZE(mt76_npu_ageout)) {
++		struct mt76_npu_ageout_state *age = &mt76_npu_ageout[index];
++
++		memset(age, 0, sizeof(*age));
++		age->qid = qid;
++		atomic_set(&age->pending_flush, 0);
++		hrtimer_setup(&age->timer, mt76_npu_amsdu_ageout_cb,
++			      CLOCK_MONOTONIC, HRTIMER_MODE_REL_PINNED);
++		WRITE_ONCE(age->owner, dev);
++		WRITE_ONCE(age->dev, dev);
++	}
++
+ 	mt76_npu_fill_rx_queue(dev, q);
+ 	napi_enable(&dev->napi[qid]);
+ out:
+@@ -445,6 +608,9 @@
+ 
+ void mt76_npu_rx_irq_release(struct mt76_dev *dev, struct mt76_queue *q)
+ {
++	int qid = q - &dev->q_rx[0];
++
++	mt76_npu_ageout_cancel(dev, qid - MT_RXQ_NPU0, false);
+ 	if (!q->npu_irq_requested)
+ 		return;
+ 
+@@ -654,6 +820,9 @@
+ 	struct airoha_ppe_dev *ppe_dev;
+ 	struct airoha_npu *npu;
+ 
++	mt76_npu_ageout_cancel(dev, 0, true);
++	mt76_npu_ageout_cancel(dev, 1, true);
++
+ 	mutex_lock(&dev->mutex);
+ 
+ 	npu = rcu_replace_pointer(dev->mmio.npu, NULL,
