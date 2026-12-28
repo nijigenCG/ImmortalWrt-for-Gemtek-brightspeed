@@ -1,6 +1,22 @@
-# XR1710G `20261228-86bd24c7` — Upstream `mt76` Hardening & NCT7802 RTD2 Fix Verification
+# [VETOED / REVERTED] XR1710G `20261228-86bd24c7` — Upstream `mt76` Hardening & NCT7802 RTD2 Fix
 
-- **Release**: `20261228-86bd24c7` (`2026-12-28-local-86bd24c7cd`, `mt76 PKG_RELEASE=19`, commit `86bd24c`)
+> **STATUS: FORMALLY VETOED & REVERTED ON `master` (2026-12-28).**
+> Symmetric same-position 320 MHz A/B arbitration against predecessor `20261227-749c083d` confirmed reproducible 6 GHz throughput regression on `20261228-86bd24c7`:
+> - Equal-wait (+120 s) 6 GHz DL P8: `2,447.7 / 2,913.2 Mbps` on `86bd24c7` vs `3,272.8 Mbps` (and `3,708.8 Mbps`, 0.92% spread across 3× soft reboots) on `749c083d` (`-11.0%` to `-25.2%`).
+> - 6 GHz DL P4: `2,930.8–2,958.5 Mbps` across 3 independent windows on `86bd24c7` vs `3,183.6–3,282.7 Mbps` on `749c083d` (`-8.2%` to `-11.9%`).
+> - Mirrored 6 GHz UL P8: `1,848.1 Mbps` mean on `86bd24c7` vs `2,254.9 Mbps` mean on `749c083d` (`-18.0%`).
+>
+> Per our zero-regression release policy, `86bd24c` has been cleanly reverted on `master`, GitHub Latest has been restored to **`xr1710g-pure-ap-ab-20261227-749c083d`**, and the `20261228-86bd24c7` releases have been demoted to prerelease/deprecated.
+>
+> **Production Freeze Verification Summary for `20261227-749c083d`**:
+> - 6 GHz DL P8: mirrored G1/G2 `3,207.4 / 3,190.8 Mbps` (`0/180 <2G`), next-day 600 s soak `3,486.83 Mbps` (`0.50% <2G`, `+0.07%` trend) & second 600 s soak `3,315.78 Mbps` (`1.17% <2G`, `-15.44%` late-minute dip at `65 °C` noted transparently).
+> - 5 GHz UL P8: `1,712.79 Mbps` (`0/87 <1G` PASS); 5 GHz DL (`1,188.5 / 1,539.6 Mbps`) and full-group 6 GHz UL (`2,131.9 / 2,378.0 Mbps`) gaps remain documented.
+> - Multi-load 2,400-request latency matrix (`idle / 1.6G UL / 1.6G DL / 1.6G bidir` × 300 TCP + 300 UDP, pre-write timed): **8/8 PASS** (`p95 = 9.06–19.29 ms`, `0/2,400 >100 ms`, `0` timeouts, `npu1 armed=fired=4,024`).
+> - 3× controlled soft reboots: **3/3 `80.0 s` to `health.mask=287`**, `AER=0`, `0` real kernel warnings, `6G DL P8 = 3,708.76 Mbps` (`0.92%` spread). Physical cold-boot and 24/72 h soaks remain deferred per user schedule.
+
+---
+
+- **Release (Vetoed)**: `20261228-86bd24c7` (`2026-12-28-local-86bd24c7cd`, `mt76 PKG_RELEASE=19`, commit `86bd24c`)
 - **Checksums**:
   - Dual-slot A/B signed bundle (`.tar`): `8813de95b97d9706c58acf922c6397cfd80b1d7c6ced2d96b82e395bf554b5f1`
   - Single-slot sysupgrade (`.itb`): `a1b20ee4c84d2f641d01c911f6d89de88686c2b549279e00e8a73e4128f62211`
