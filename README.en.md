@@ -13,17 +13,18 @@ The AN7581 bridges two 10 GbE ports and MT7996 Wi-Fi through NPU/PPE and `bridge
 
 [Upgrade and first login](#flashing) · [Measurements](docs/XR1710G-749c083d.en.md) · [Documentation](docs/README.en.md) · [Changes](CHANGELOG.en.md)
 
-## Firmware downloads (`20261227-749c083d`)
+## Firmware downloads (`20261228-86bd24c7`)
 
 Prebuilt images and checksums are published on [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases). **[Check your layout before downloading](#flashing).** Neither file is a factory installer.
 
 | Bootloader | Latest Release | Format & SHA-256 |
 | :--- | :--- | :--- |
-| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-749c083d) | Ed25519-signed dual-slot bundle (`xr-ab` trial boot + watchdog auto-rollback)<br>`.tar`: `001fa30fd95737bd7fa4c6a4f143692787d2b5ba89ea9fc9c8454afe9662152a` |
-| **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | Standard `squashfs-sysupgrade.itb` (with `fwtool` metadata)<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
+| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261228-86bd24c7`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261228-86bd24c7) | Ed25519-signed dual-slot bundle (`xr-ab` trial boot + watchdog auto-rollback)<br>`.tar`: `8813de95b97d9706c58acf922c6397cfd80b1d7c6ced2d96b82e395bf554b5f1` |
+| **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261228-86bd24c7`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261228-86bd24c7) | Standard `squashfs-sysupgrade.itb` (with `fwtool` metadata)<br>`.itb`: `a1b20ee4c84d2f641d01c911f6d89de88686c2b549279e00e8a73e4128f62211` |
 
 ## What improved
 
+- **Upstream driver hardening & NCT7802 RTD2 fix (`20261228-86bd24c7`).** Backported 6 zero-ABI upstream `mt76` fixes (reset `tx_list`/`sta_poll_list` unwind, bad-FCS filter, NULL `wcid` guard, 13-bit NPU TX length guard, host TXD for VLAN 802.3 frames) plus upstream `6189edf2` disabling the unwired XR1710G `nct7802` RTD2 sensor (eliminating the live `127.9 °C / fault=1` reading). Same-boot 300+300 low-rate TCP A/B/A reduced P95 from **334.80 to 27.39 ms (`0/300 >100 ms`)**. [W66 report](docs/XR1710G-20261228-86bd24c7-UPSTREAM-HARDENING.md)
 - **Fewer long stalls under load.** With about 1.6 Gbps of background uploads, enabling the 8 ms NPU A-MSDU idle timer reduced low-rate TCP P95 from **348.07 to 34.69 ms**. Replies taking over 100 ms fell from 119/300 to 0/300. This was an on/off test on the same build. [Method and limits](docs/XR1710G-749c083d.en.md)
 - **Higher download throughput in earlier trials.** Spreading IRQs across cores added 356.8 Mbps in one 6 GHz P8 trial. In a separate test, the NPU RX interrupt fix and diagnostics gained 215–298 Mbps on 6 GHz and 257–362 Mbps on 5 GHz against two controls. The 5 GHz sample was small. The gains cannot be added. [Historical tests](docs/README.en.md)
 - **Less CPU work and clearer diagnostics.** Keeping each NPU IRQ and its NAPI thread on the same core reduced downlink IPI1 counts by 90.3%. We also corrected aggregation and packet error counters and hardened reset handling. These changes have no separate bandwidth estimate.

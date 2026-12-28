@@ -13,17 +13,18 @@ AN7581 通过 NPU/PPE 和 `bridger` 加速双万兆网口与 MT7996 无线之间
 
 [升级与首次登录](#flashing) · [实测报告](docs/XR1710G-749c083d.md) · [文档索引](docs/README.md) · [更新日志](CHANGELOG.md)
 
-## 固件下载（`20261227-749c083d`）
+## 固件下载（`20261228-86bd24c7`）
 
 预编译固件与校验和均发布在 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)，**[下载前先核对分区与槽位](#flashing)**。两个包都不能从原厂系统直接安装。
 
 | 适用引导 | 最新版本 | 说明与校验（SHA-256） |
 | :--- | :--- | :--- |
-| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-749c083d) | Ed25519 签名双槽包（支持试运行 + 看门狗自动回滚）<br>`.tar`: `001fa30fd95737bd7fa4c6a4f143692787d2b5ba89ea9fc9c8454afe9662152a` |
-| **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | 标准 `squashfs-sysupgrade.itb`（含 `fwtool` 元数据）<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
+| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261228-86bd24c7`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261228-86bd24c7) | Ed25519 签名双槽包（支持试运行 + 看门狗自动回滚）<br>`.tar`: `8813de95b97d9706c58acf922c6397cfd80b1d7c6ced2d96b82e395bf554b5f1` |
+| **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261228-86bd24c7`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261228-86bd24c7) | 标准 `squashfs-sysupgrade.itb`（含 `fwtool` 元数据）<br>`.itb`: `a1b20ee4c84d2f641d01c911f6d89de88686c2b549279e00e8a73e4128f62211` |
 
 ## 优化带来了什么
 
+- **上游驱动加固与传感器修复（`20261228-86bd24c7`）。** 回移 6 项零 ABI 上游 `mt76` 缺陷修复（复位 `tx_list`/`sta_poll_list` 链表安全摘除、跳过 bad-FCS 污染、空 `wcid` 防护、NPU TX 超 8191 B 长度拦截、VLAN 802.3 帧主机 TXD）并合入上游 `6189edf2` 禁用 XR1710G 未接线 `nct7802 RTD2`，消除 `temp2=127.9°C / fault=1` 假高温告警；同启动 300+300 低频 TCP A/B/A `p95` 从 **334.80 降至 27.39 ms（`0/300 >100 ms`）**。[W66 验收报告](docs/XR1710G-20261228-86bd24c7-UPSTREAM-HARDENING.md)
 - **满载时小请求更少卡顿。** 后台约 1.6 Gbps 上传时，开启 NPU A-MSDU 空闲 8 毫秒释放后，小流量 TCP 的 P95 从 **348.07 降至 34.69 毫秒**，超过 100 毫秒的样本从 119/300 降至 0/300。对照使用同一固件。[测试方法与边界](docs/XR1710G-749c083d.md)
 - **历史对照中下载提速。** 早期中断分核让一次 6 GHz 八流下载提高 356.8 Mbps。另一次 NPU 接收中断修复与诊断组合测试中，相对前后两组基线，6 GHz 下载中位数提高 215–298 Mbps，5 GHz 提高 257–362 Mbps。5 GHz 样本较少，各批增益不能相加。[历史对照](docs/README.md)
 - **减少跨核开销，修正统计。** NPU 中断和对应 NAPI 线程同核后，下行 IPI1 次数减少 90.3%。另修正聚合分布、错误率计数，并加固复位流程。这些改动没有独立的带宽增幅数据。
