@@ -1,18 +1,18 @@
 # [VETOED / REVERTED] XR1710G `20261228-86bd24c7` — Upstream `mt76` Hardening & NCT7802 RTD2 Fix
 
-> **STATUS: FORMALLY VETOED & REVERTED ON `master` (2026-12-28).**
-> Symmetric same-position 320 MHz A/B arbitration against predecessor `20261227-749c083d` confirmed reproducible 6 GHz throughput regression on `20261228-86bd24c7`:
-> - Equal-wait (+120 s) 6 GHz DL P8: `2,447.7 / 2,913.2 Mbps` on `86bd24c7` vs `3,272.8 Mbps` (and `3,708.8 Mbps`, 0.92% spread across 3× soft reboots) on `749c083d` (`-11.0%` to `-25.2%`).
-> - 6 GHz DL P4: `2,930.8–2,958.5 Mbps` across 3 independent windows on `86bd24c7` vs `3,183.6–3,282.7 Mbps` on `749c083d` (`-8.2%` to `-11.9%`).
-> - Mirrored 6 GHz UL P8: `1,848.1 Mbps` mean on `86bd24c7` vs `2,254.9 Mbps` mean on `749c083d` (`-18.0%`).
+> **STATUS: WITHDRAWN & REVERTED ON `master` (2026-12-28); `20261227-749c083d` RETAINED AS PRODUCTION CANDIDATE (NOT YET PERFORMANCE-FROZEN).**
+> Same-position 320 MHz testing against predecessor `20261227-749c083d` showed lower throughput on `20261228-86bd24c7` in several scenarios:
+> - Equal-wait (+120 s) 6 GHz DL P8: `2,447.7 / 2,913.2 Mbps` on `86bd24c7` vs `3,272.8 Mbps` (`B3`) and `3,708.8 Mbps` (`C5` 3× soft reboots) on `749c083d` (note: mirrored steady-state 6 GHz DL P8 was close on both builds: `3,213.2 / 3,251.6` vs `3,207.4 / 3,190.8 Mbps`).
+> - 6 GHz DL P4: `2,930.8–2,958.5 Mbps` across 3 windows on `86bd24c7` vs `3,183.6–3,282.7 Mbps` on `749c083d`.
+> - Mirrored 6 GHz UL P8: `1,848.1 Mbps` mean on `86bd24c7` vs `2,254.9 Mbps` mean on `749c083d` (3× post-reboot UL P8 on `749c083d` was `1,846.3 Mbps`).
+> - While not every difference can yet be attributed to a single specific patch in `86bd24c`, per our zero-regression policy `86bd24c` remains reverted on `master`, GitHub Latest points to **`xr1710g-pure-ap-ab-20261227-749c083d`**, and the `20261228-86bd24c7` releases remain demoted to `[VETOED]` prerelease.
 >
-> Per our zero-regression release policy, `86bd24c` has been cleanly reverted on `master`, GitHub Latest has been restored to **`xr1710g-pure-ap-ab-20261227-749c083d`**, and the `20261228-86bd24c7` releases have been demoted to prerelease/deprecated.
->
-> **Production Freeze Verification Summary for `20261227-749c083d`**:
-> - 6 GHz DL P8: mirrored G1/G2 `3,207.4 / 3,190.8 Mbps` (`0/180 <2G`), next-day 600 s soak `3,486.83 Mbps` (`0.50% <2G`, `+0.07%` trend) & second 600 s soak `3,315.78 Mbps` (`1.17% <2G`, `-15.44%` late-minute dip at `65 °C` noted transparently).
-> - 5 GHz UL P8: `1,712.79 Mbps` (`0/87 <1G` PASS); 5 GHz DL (`1,188.5 / 1,539.6 Mbps`) and full-group 6 GHz UL (`2,131.9 / 2,378.0 Mbps`) gaps remain documented.
-> - Multi-load 2,400-request latency matrix (`idle / 1.6G UL / 1.6G DL / 1.6G bidir` × 300 TCP + 300 UDP, pre-write timed): **8/8 PASS** (`p95 = 9.06–19.29 ms`, `0/2,400 >100 ms`, `0` timeouts, `npu1 armed=fired=4,024`).
-> - 3× controlled soft reboots: **3/3 `80.0 s` to `health.mask=287`**, `AER=0`, `0` real kernel warnings, `6G DL P8 = 3,708.76 Mbps` (`0.92%` spread). Physical cold-boot and 24/72 h soaks remain deferred per user schedule.
+> **Independent Audit Status for Production Candidate `20261227-749c083d` (Not Released as Performance-Frozen)**:
+> - **Condition 1 (6 GHz sustained DL) — NOT PASSED**: Mirrored G1/G2 `3,207.4 / 3,190.8 Mbps` passed short-run entry gates; same-day W65 600 s soak passed (`3,486.83 Mbps`, `3/600 <2G`, `+0.07%`), but same-day C1 600 s soak failed gates (`3,315.78 Mbps`, `7/600 <2G` vs limit `≤6`, `-15.44%` last-vs-first minute vs limit `≤10%`); independent next-day repeat and deeper rate/thermal attribution remain open.
+> - **Condition 2 (5 GHz DL & tx_fail bursts) — NOT PASSED**: P8 DL `1,188.54 Mbps` (`8/87 <1G` vs `0/87` limit) and P4 DL `1,539.64 Mbps`; 4 non-zero `tx_fail` windows (`+248 / +6,074 / +749 / +6,296`, spanning up to `39–66 s` post-assoc) plus low steady-state DL with `0` new `tx_fail` (`1,173.7 / 1,374.2 Mbps`) require separate investigation.
+> - **Condition 3 (Dual-band UL) — NOT PASSED**: 5 GHz UL P8 mean `1,712.79 Mbps` lacked server-side per-second RX confirmation (`0/87` was phone TX-side); 6 GHz UL P8 (`2,131.9 / 2,378.0 Mbps`, post-reboot `1,846.3 Mbps`) exceeded `2,100` but did not reach `2,400 Mbps`.
+> - **Condition 4 (Latency & Compatibility) — INCOMPLETE EVIDENCE**: Latency samples passed (`p95 = 9.06–19.29 ms`, `0/2,400 >100 ms`), but matched per-run background throughput logs were missing; 11/42 clients were `<1 h` connected and explicit iPhone / representative IoT application checks remain open.
+> - **Condition 5 (Reboots & Long-Run Stability) — INCOMPLETE EVIDENCE**: 3× controlled soft reboots passed health checks (`80.0 s` to `health.mask=287`, `AER=0`, `6G DL P8 = 3,708.76 Mbps`), but an earlier boot (`B1`) hit `mt7996_mac_tx_free` at `48.118 s` with `853.38 Mbps` DL P8 (tracked as an open reliability event requiring reproduction/root-cause); physical cold-boot baseline and 24/72 h soaks remain deferred.
 
 ---
 
