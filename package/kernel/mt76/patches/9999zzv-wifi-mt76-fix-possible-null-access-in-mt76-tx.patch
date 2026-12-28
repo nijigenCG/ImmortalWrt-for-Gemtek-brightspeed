@@ -1,0 +1,28 @@
+From: Eason Lai <eason.lai@mediatek.com>
+Subject: [PATCH] wifi: mt76: fix possible NULL access in mt76_tx
+
+Backport upstream openwrt/mt76 rev 2ca4d428:
+Warn and drop the frame in mt76_tx() if wcid is NULL instead of
+dereferencing it unconditionally below.
+
+---
+--- a/tx.c
++++ b/tx.c
+@@ -384,15 +384,15 @@ mt76_tx(struct mt76_phy *phy, struct ieee80211_sta *sta,
+ 	struct ieee80211_hdr *hdr = (void *)skb->data;
+ 	struct sk_buff_head *head;
+ 
+-	if (mt76_testmode_enabled(phy)) {
++	if (WARN_ON_ONCE(!wcid) || mt76_testmode_enabled(phy)) {
+ 		ieee80211_free_txskb(phy->hw, skb);
+ 		return;
+ 	}
+ 
+ 	if (WARN_ON(skb_get_queue_mapping(skb) >= MT_TXQ_PSD))
+ 		skb_set_queue_mapping(skb, MT_TXQ_BE);
+ 
+-	if (wcid && !(wcid->tx_info & MT_WCID_TX_INFO_SET))
++	if (!(wcid->tx_info & MT_WCID_TX_INFO_SET))
+ 		ieee80211_get_tx_rates(info->control.vif, sta, skb,
+ 				       info->control.rates, 1);
+ 
