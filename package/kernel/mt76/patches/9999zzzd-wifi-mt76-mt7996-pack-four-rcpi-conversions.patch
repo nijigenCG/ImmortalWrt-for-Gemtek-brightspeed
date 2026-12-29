@@ -1,0 +1,49 @@
+Subject: [PATCH] wifi: mt76: mt7996: pack four RCPI conversions
+
+已有 Group3 RX 数据一次提供四个 RCPI 字节。
+原路径分别提取、减220、除2并存储。
+在保留原无符号结果低8位的前提下，
+用无跨字节进位的并行整数运算得到四个 RSSI，
+再按原顺序写入四个独立字节。
+
+不改变描述符读取、存在性判定、天线掩码、
+数值规则、保护或后续接收处理。
+只处理已有 Group3 的 CPU 可见 RX 路径，
+不改变站点轮询处的信号转换。
+
+---
+diff --git a/mt7996/mac.c b/mt7996/mac.c
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -13,6 +13,18 @@
+ 
+ #define to_rssi(field, rcpi)	((FIELD_GET(field, rcpi) - 220) / 2)
+ 
++/* Convert four RCPI octets without a borrow between lanes. */
++static u32 mt7996_mac_rcpi_to_rssi(u32 rcpi)
++{
++	/*
++	 * Each lane is now in [0, 127]. Adding 18 (= 128 - 110)
++	 * cannot carry into the next lane. Toggling bit 7 then
++	 * gives the low byte of (rcpi - 220) / 2, as in to_rssi().
++	 */
++	rcpi = (rcpi >> 1) & 0x7f7f7f7f;
++	return (rcpi + 0x12121212) ^ 0x80808080;
++}
++
+ static struct mt76_wcid *mt7996_rx_get_wcid(struct mt7996_dev *dev,
+ 					    u16 idx, u8 band_idx)
+ {
+@@ -645,10 +657,8 @@
+ 		v3 = le32_to_cpu(rxv[3]);
+ 
+ 		status->chains = mphy->antenna_mask;
+-		status->chain_signal[0] = to_rssi(MT_PRXV_RCPI0, v3);
+-		status->chain_signal[1] = to_rssi(MT_PRXV_RCPI1, v3);
+-		status->chain_signal[2] = to_rssi(MT_PRXV_RCPI2, v3);
+-		status->chain_signal[3] = to_rssi(MT_PRXV_RCPI3, v3);
++		put_unaligned_le32(mt7996_mac_rcpi_to_rssi(v3),
++				   status->chain_signal);
+ 
+ 		/* RXD Group 5 - C-RXV */
+ 		if (rxd1 & MT_RXD1_NORMAL_GROUP_5) {
