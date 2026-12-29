@@ -1,0 +1,91 @@
+From: Felix Fietkau <nbd@nbd.name>
+Subject: [PATCH] wifi: mt76: mt7996: refresh EHT maps on non-MLD AP NSS change
+
+窄适配上游已接受的 EHT RX NSS 更新修复。
+旧驱动在速率更新时只更新 HE 等原有记录，
+EHT 映射可能仍使用旧的空间流数。
+
+本分支的旧 EHT TLV 使用固定 TID 位图，
+缺少上游完整的 TID 到链路映射配套，
+故仅在 MT7996 非 MLD AP 与非 MLO 对端的
+现有 NSS 变化通知中重用原 EHT TLV。
+原 HE、波束成形及速率控制更新保持不变；
+非 EHT 对端仍由原 helper 直接返回。
+不改变 MLO、协商能力、保护、阈值或默认配置。
+
+上游原作者与原签署保留在下方供追溯，
+本地窄适配不代表原作者已审核。
+
+Original upstream title:
+  wifi: mt76: mt7996: send the EHT maps again at an rx_nss change
+Link: https://github.com/openwrt/mt76/commit/32da9478d549ddeac9470f27080e1bf4ac3ae0f3
+Original upstream Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+--- a/mt7996/mac.c
++++ b/mt7996/mac.c
+@@ -3299,7 +3299,7 @@
+ 			       IEEE80211_RC_BW_CHANGED)) {
+ 			ret = mt7996_mcu_add_rate_ctrl(dev, msta_link->sta, vif,
+ 						       msta_link->wcid.link_id,
+-						       true);
++						       changed);
+ 			if (ret)
+ 				dev_warn_ratelimited(dev->mt76.dev,
+ 					"RC wcid=%u link=%u changed=%#x err=%d\n",
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -1606,7 +1606,7 @@
+ 
+ 			msta_link->connected = true;
+ 			err = mt7996_mcu_add_rate_ctrl(dev, msta_link->sta, vif,
+-						       link_id, false);
++						       link_id, 0);
+ 			if (err)
+ 				return err;
+ 
+@@ -1881,7 +1881,7 @@
+ 				return err;
+ 		}
+ 
+-		err = mt7996_mcu_add_rate_ctrl(dev, msta, vif, link_id, false);
++		err = mt7996_mcu_add_rate_ctrl(dev, msta, vif, link_id, 0);
+ 		if (err)
+ 			return err;
+ 
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -2835,7 +2835,7 @@
+ 
+ int mt7996_mcu_add_rate_ctrl(struct mt7996_dev *dev, struct mt7996_sta *msta,
+ 			     struct ieee80211_vif *vif, u8 link_id,
+-			     bool changed)
++			     u32 changed)
+ {
+ 	struct ieee80211_bss_conf *link_conf;
+ 	struct ieee80211_link_sta *link_sta;
+@@ -2880,6 +2880,14 @@
+ 		mt7996_mcu_sta_bfer_tlv(dev, skb, link_conf, link_sta, link);
+ 		mt7996_mcu_sta_he_tlv(skb, link_conf, link_sta, link);
+ 	}
++
++	/* This older EHT TLV uses an unconditional TID bitmap.
++	 * Only resend it for non-MLD AP peers without TID-to-link mapping.
++	 */
++	if ((changed & IEEE80211_RC_NSS_CHANGED) &&
++	    is_mt7996(&dev->mt76) && vif->type == NL80211_IFTYPE_AP &&
++	    !ieee80211_vif_is_mld(vif) && !sta->mlo)
++		mt7996_mcu_sta_eht_tlv(skb, link_sta);
+ 
+ 	/* sta_rec_ra accommodates BW, NSS and only MCS range format
+ 	 * i.e 0-{7,8,9} for VHT.
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -862,7 +862,7 @@
+ 			    struct ieee80211_he_obss_pd *he_obss_pd);
+ int mt7996_mcu_add_rate_ctrl(struct mt7996_dev *dev, struct mt7996_sta *msta,
+ 			     struct ieee80211_vif *vif, u8 link_id,
+-			     bool changed);
++			     u32 changed);
+ int mt7996_set_channel(struct mt76_phy *mphy);
+ int mt7996_mcu_set_chan_info(struct mt7996_phy *phy, u16 tag);
+ int mt7996_mcu_set_punct(struct mt7996_phy *phy);
