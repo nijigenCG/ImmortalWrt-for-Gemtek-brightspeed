@@ -1,0 +1,34 @@
+Subject: [PATCH] bridger: pull data only if the input header is short
+
+普通软件桥接入口仅直接读取报文数据。
+原路径每帧先尝试拉取并准备18字节，
+再检查同一个可读范围；已在线性头部时，
+该调用不提供额外读取范围，却可能触发不必要的 COW。
+
+新路径先执行原有18字节的范围检查。
+不足时仍调用原 helper，并重新取得、检查指针。
+保持原后续协议、过滤、流键、VLAN、映射与转发判据。
+任何真正的 VLAN 写操作仍使用原内核 helper，
+其自身继续保证可写性。
+
+仅减少正常软件路径的准备工作。
+不承诺所有克隆 skb 的分配时序或资源失败一致、
+完全硬件卸载流量的性能改善或 verifier 现场结果。
+
+---
+diff --git a/bridger-bpf.c b/bridger-bpf.c
+--- a/bridger-bpf.c
++++ b/bridger-bpf.c
+@@ -180,8 +180,11 @@
+ 	bool vlan_hdr = false;
+ 	int ret = -1;
+ 
+-	bpf_skb_pull_data(skb, sizeof(*eth) + sizeof(struct vlanhdr));
+ 	eth = skb_ptr(skb, 0, sizeof(*eth) + sizeof(struct vlanhdr));
++	if (!eth) {
++		bpf_skb_pull_data(skb, sizeof(*eth) + sizeof(struct vlanhdr));
++		eth = skb_ptr(skb, 0, sizeof(*eth) + sizeof(struct vlanhdr));
++	}
+ 	if (!eth)
+ 		return TC_ACT_UNSPEC;
+ 
