@@ -1,0 +1,130 @@
+From: Felix Fietkau <nbd@nbd.name>
+Subject: [PATCH] wifi: mt76: mt7996: sync active AP RLM after width change
+
+窄适配已接受的上游 BSS RLM 宽度同步修复。
+上游说明：合法信道扩宽后旧 BSS 记录未更新，
+固件可能继续以旧宽度限制已关联终端。
+
+本分支原通用回调不返回频道配置结果，
+因此仅在原配置成功并仍持有同一原互斥锁时，
+为已有活动普通非 MLD AP 同步原 RLM 记录。
+只处理已有有效私链路、BMC 记录和相同上下文，
+不改变原信道选择、许可、保护、错误处理或 MLO。
+其他调用保持原空回调，原导出接口和操作表 ABI 不变。
+
+上游原作者与原签署供追溯，非本地窄适配签署。
+
+Original upstream title:
+  wifi: mt76: mt7996: update the BSS RLM when the channel width changes
+Link: https://github.com/openwrt/mt76/commit/e15fa1146d2f49f08528fcb083ed77b60823384b
+Original upstream Signed-off-by: Felix Fietkau <nbd@nbd.name>
+---
+--- a/channel.c
++++ b/channel.c
+@@ -76,9 +76,11 @@
+ }
+ EXPORT_SYMBOL_GPL(mt76_remove_chanctx);
+ 
+-void mt76_change_chanctx(struct ieee80211_hw *hw,
+-			 struct ieee80211_chanctx_conf *conf,
+-			 u32 changed)
++void mt76_change_chanctx_cb(struct ieee80211_hw *hw,
++			    struct ieee80211_chanctx_conf *conf, u32 changed,
++			    void (*success)(struct ieee80211_hw *hw,
++					    struct mt76_phy *phy,
++					    struct ieee80211_chanctx_conf *conf))
+ {
+ 	struct mt76_chanctx *ctx = (struct mt76_chanctx *)conf->drv_priv;
+ 	struct mt76_phy *phy = ctx->phy;
+@@ -98,8 +100,17 @@
+ 	cancel_delayed_work_sync(&phy->mac_work);
+ 
+ 	mutex_lock(&dev->mutex);
+-	mt76_phy_update_channel(phy, conf);
+-	mutex_unlock(&dev->mutex);
++	if (!mt76_phy_update_channel(phy, conf) && success)
++		success(hw, phy, conf);
++	mutex_unlock(&dev->mutex);
++}
++EXPORT_SYMBOL_GPL(mt76_change_chanctx_cb);
++
++void mt76_change_chanctx(struct ieee80211_hw *hw,
++			 struct ieee80211_chanctx_conf *conf,
++			 u32 changed)
++{
++	mt76_change_chanctx_cb(hw, conf, changed, NULL);
+ }
+ EXPORT_SYMBOL_GPL(mt76_change_chanctx);
+ 
+--- a/mt76.h
++++ b/mt76.h
+@@ -1703,6 +1703,11 @@
+ void mt76_change_chanctx(struct ieee80211_hw *hw,
+ 			 struct ieee80211_chanctx_conf *conf,
+ 			 u32 changed);
++void mt76_change_chanctx_cb(struct ieee80211_hw *hw,
++			    struct ieee80211_chanctx_conf *conf, u32 changed,
++			    void (*success)(struct ieee80211_hw *hw,
++					    struct mt76_phy *phy,
++					    struct ieee80211_chanctx_conf *conf));
+ int mt76_assign_vif_chanctx(struct ieee80211_hw *hw,
+ 			    struct ieee80211_vif *vif,
+ 			    struct ieee80211_bss_conf *link_conf,
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -1227,6 +1227,46 @@
+ 	mutex_unlock(&dev->mt76.mutex);
+ 
+ 	return ret;
++}
++
++static void
++mt7996_bss_width_update(struct ieee80211_hw *hw, struct mt76_phy *mphy,
++			struct ieee80211_chanctx_conf *conf)
++{
++	struct mt7996_phy *phy = mphy->priv;
++	struct ieee80211_vif *vif;
++
++	lockdep_assert_held(&mphy->dev->mutex);
++
++	for_each_interface(vif, hw, IEEE80211_IFACE_ITER_ACTIVE) {
++		struct mt7996_vif *mvif = (struct mt7996_vif *)vif->drv_priv;
++		struct mt7996_vif_link *link = &mvif->deflink;
++
++		if (vif->type != NL80211_IFTYPE_AP ||
++		    ieee80211_vif_is_mld(vif) || !vif->bss_conf.enable_beacon)
++			continue;
++
++		if (!(mvif->mt76.valid_links & BIT(0)) || !link->bmc_sta_added ||
++		    /* Pairs with release in mt76_vif_link_ctx_set(). */
++		    smp_load_acquire(&link->mt76.ctx) != conf ||
++		    mt7996_vif_link_phy(link) != phy)
++			continue;
++
++		mt7996_mcu_update_bss_rfch(phy, link);
++	}
++}
++
++static void
++mt7996_change_chanctx(struct ieee80211_hw *hw,
++		      struct ieee80211_chanctx_conf *conf, u32 changed)
++{
++	struct mt76_chanctx *ctx = (struct mt76_chanctx *)conf->drv_priv;
++
++	if ((changed & IEEE80211_CHANCTX_CHANGE_WIDTH) &&
++	    is_mt7996(ctx->phy->dev))
++		mt76_change_chanctx_cb(hw, conf, changed, mt7996_bss_width_update);
++	else
++		mt76_change_chanctx(hw, conf, changed);
+ }
+ 
+ static void
+@@ -3482,7 +3522,7 @@
+ const struct ieee80211_ops mt7996_ops = {
+ 	.add_chanctx = mt76_add_chanctx,
+ 	.remove_chanctx = mt76_remove_chanctx,
+-	.change_chanctx = mt76_change_chanctx,
++	.change_chanctx = mt7996_change_chanctx,
+ 	.assign_vif_chanctx = mt76_assign_vif_chanctx,
+ 	.unassign_vif_chanctx = mt76_unassign_vif_chanctx,
+ 	.switch_vif_chanctx = mt76_switch_vif_chanctx,
