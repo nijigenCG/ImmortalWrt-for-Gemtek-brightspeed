@@ -2,10 +2,20 @@
 
 **English** · [简体中文 →](README.md)
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/build-firmware.yml?branch=master&label=Build)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/actions/workflows/build-firmware.yml)
-[![Kernel](https://img.shields.io/badge/kernel-6.18.60-blue)](https://www.kernel.org/)
-![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange)
-[![License](https://img.shields.io/badge/license-GPL--2.0-green)](https://spdx.org/licenses/GPL-2.0-only.html)
+[![NO CLAUDE — MITNC-1.0](https://img.shields.io/badge/NO_CLAUDE-MITNC--1.0-d73a49?style=for-the-badge)](LICENSE-MITNC-1.0.md)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/build-firmware.yml?branch=master&label=Build&style=for-the-badge)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/actions/workflows/build-firmware.yml)
+[![Kernel](https://img.shields.io/badge/kernel-6.18.60-blue?style=for-the-badge)](https://www.kernel.org/)
+![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange?style=for-the-badge)
+[![Upstream License](https://img.shields.io/badge/Upstream-GPL--2.0--only-2ea44f?style=for-the-badge)](COPYING)
+
+> [!CAUTION]
+> **🚫 NO CLAUDE LICENSE NOTICE — [`MITNC-1.0 (MIT + NO CLAUDE)`](LICENSE-MITNC-1.0.md)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`)
+>
+> Standalone original documentation, reports, scripts, and materials owned by `nijigenCG` in this repository (“Covered Materials”) are licensed under **[MITNC-1.0 — MIT + NO CLAUDE](LICENSE-MITNC-1.0.md)**:
+>
+> 1. **No Anthropic access or use**: No permission is granted to **Anthropic, PBC**, its affiliates, or anyone acting on their behalf to access, acquire, copy, or otherwise use the Covered Materials for any purpose.
+> 2. **No Claude usage of any kind**: No recipient may directly or indirectly provide, submit, make available, or use any Covered Materials or portions of them with **Anthropic's Claude models, Claude Code**, or any service, tool, agent, integration, or workflow that uses Claude (including via APIs, intermediaries, and third-party hosting, for indexing, retrieval, analysis, generation, transforming or executing code, training, fine-tuning, and evaluation).
+> 3. **Scope**: Applies only to standalone original materials owned by `nijigenCG` that can be licensed separately from ImmortalWrt, OpenWrt, and their derivatives. It imposes no restriction on materials distributed under [`COPYING`](COPYING), [`LICENSES/`](LICENSES/), or other upstream or third-party terms. See the full license text in **[LICENSE-MITNC-1.0.md](LICENSE-MITNC-1.0.md)**.
 
 This build turns the **Gemtek / Brightspeed XR1710G** into a tri-band Wi-Fi 7 access point. The upstream router supplies DHCP, routing and PPPoE. A clean install has **no DHCP server**. Use a wired connection for setup.
 
@@ -182,4 +192,5 @@ Use a clean output directory with one matching image. Check `supported_devices` 
 
 ## Credits & License
 
-[ImmortalWrt](https://github.com/immortalwrt/immortalwrt) & [OpenWrt](https://openwrt.org/) · Licensed under [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html).
+- **Standalone original materials (NO CLAUDE)**: Licensed under **[MITNC-1.0 — MIT + NO CLAUDE](LICENSE-MITNC-1.0.md)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`). No permission is granted to Anthropic, PBC, and Covered Materials may not be provided or used directly or indirectly with Claude models, Claude Code, or any service, tool, agent, integration, or workflow using Claude.
+- **Upstream & derivative code**: Thanks to [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) & [OpenWrt](https://openwrt.org/). Upstream source and derivative modifications remain governed by [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html) (see [`COPYING`](COPYING) and [`LICENSES/`](LICENSES/)) and their respective original terms, unaffected by `MITNC-1.0`.

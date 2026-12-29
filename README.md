@@ -2,10 +2,22 @@
 
 **简体中文** · [English →](README.en.md)
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/build-firmware.yml?branch=master&label=Build)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/actions/workflows/build-firmware.yml)
-[![Kernel](https://img.shields.io/badge/kernel-6.18.60-blue)](https://www.kernel.org/)
-![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange)
-[![License](https://img.shields.io/badge/license-GPL--2.0-green)](https://spdx.org/licenses/GPL-2.0-only.html)
+[![NO CLAUDE — MITNC-1.0](https://img.shields.io/badge/NO_CLAUDE-MITNC--1.0-d73a49?style=for-the-badge)](LICENSE-MITNC-1.0.md)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/build-firmware.yml?branch=master&label=Build&style=for-the-badge)](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/actions/workflows/build-firmware.yml)
+[![Kernel](https://img.shields.io/badge/kernel-6.18.60-blue?style=for-the-badge)](https://www.kernel.org/)
+![SoC](https://img.shields.io/badge/SoC-Airoha%20AN7581-orange?style=for-the-badge)
+[![Upstream License](https://img.shields.io/badge/Upstream-GPL--2.0--only-2ea44f?style=for-the-badge)](COPYING)
+
+> [!CAUTION]
+> **🚫 NO CLAUDE 协议声明 — [`MITNC-1.0（MIT + NO CLAUDE）`](LICENSE-MITNC-1.0.md)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`)
+>
+> 本仓库中由 `nijigenCG` 拥有且可独立许可的原创文档、测试报告、脚本及资料（“Covered Materials”）采用 **[MITNC-1.0 — MIT + NO CLAUDE](LICENSE-MITNC-1.0.md)** 协议：
+>
+> 1. **禁止 Anthropic 使用**：不向 **Anthropic, PBC**、其关联方及代表其行事的任何主体授予访问、获取、复制或以任何目的使用受覆盖材料的许可。
+> 2. **全面禁止 Claude 相关用途**：任何接收方不得直接或间接将受覆盖材料或其任何部分提供、提交、开放或用于 **Anthropic 的 Claude 模型、Claude Code**，或任何使用 Claude 的服务、工具、Agent、集成与工作流（包括通过 API、中介或第三方托管进行的索引、检索、分析、生成、代码转换/执行、训练、微调与评估）。
+> 3. **适用边界**：仅适用于可独立于 ImmortalWrt / OpenWrt 及其衍生作品单独许可的 `nijigenCG` 原创独立材料；不对受 [`COPYING`](COPYING)、[`LICENSES/`](LICENSES/) 或其他上游/第三方条款约束的代码及其修改施加附加限制。完整协议正文见 **[LICENSE-MITNC-1.0.md](LICENSE-MITNC-1.0.md)**。
+>
+> *English notice: Standalone original materials owned by `nijigenCG` are licensed under [**MITNC-1.0 — MIT + NO CLAUDE**](LICENSE-MITNC-1.0.md). No permission is granted to Anthropic, PBC, and no recipient may directly or indirectly provide or use Covered Materials with Claude models, Claude Code, or any Claude-powered service, tool, agent, integration, or workflow. Upstream ImmortalWrt / OpenWrt materials remain governed by [`COPYING`](COPYING) (`GPL-2.0-only`).*
 
 这套固件将 **Gemtek / Brightspeed XR1710G** 用作三频 Wi-Fi 7 接入点。上级路由器负责 DHCP、路由和拨号。清空配置后 AP **不提供 DHCP 服务**，首次设置请使用网线直连。
 
@@ -182,4 +194,5 @@ staging_dir/host/bin/fwtool -i - "$out"/*-gemtek_xr1710g-squashfs-sysupgrade.itb
 
 ## 鸣谢与协议
 
-感谢 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 与 [OpenWrt](https://openwrt.org/) 社区。本项目沿用 [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html) 开源协议。
+- **原创独立资料（NO CLAUDE 协议）**：本项目由 `nijigenCG` 原创且可独立许可的文档、报告、脚本与资料采用 **[MITNC-1.0 — MIT + NO CLAUDE](LICENSE-MITNC-1.0.md)**（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`），明确禁止 Anthropic, PBC 及其关联方使用，并禁止任何接收方直接或间接将受覆盖材料用于 Claude 模型、Claude Code 或任何使用 Claude 的服务、工具、Agent、集成与工作流。
+- **上游与衍生代码**：感谢 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 与 [OpenWrt](https://openwrt.org/) 社区。上游源码及其衍生修改继续沿用 [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html)（见 [`COPYING`](COPYING) 与 [`LICENSES/`](LICENSES/)）及各自原始许可条款，不受 `MITNC-1.0` 附加限制影响。
