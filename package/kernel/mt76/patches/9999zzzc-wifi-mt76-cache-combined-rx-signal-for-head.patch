@@ -1,0 +1,87 @@
+Subject: [PATCH] wifi: mt76: reuse combined signal for completed RX heads
+
+普通主机 RX 已关联站点的头帧在站点 RSSI 更新和随后的
+mac80211 状态转换中重复计算同一组合信号。
+重排缓冲保留原头帧，因此可以复用第一次结果，
+将其存入 RX 私有控制块现有尾部空位。
+未计算的头帧和子 A-MSDU 继续在原状态转换处计算。
+
+有效链数至多四，信号结果属于 s8。
+127 是不可达的缓存标记。
+已关联头仅存一次，其他头标记未计算。
+不提前执行计算。
+不改变原链掩码、信号算法、EWMA 判据、
+重排、丢弃或交付规则。
+仅针对 CPU 可见的 RX。
+不宣称 PPE/NPU 硬件命中流的速率收益。
+
+---
+diff --git a/mt76.h b/mt76.h
+--- a/mt76.h
++++ b/mt76.h
+@@ -781,6 +781,7 @@
+ 	u8 nss:5, band:3;
+ 	u8 chains;
+ 	s8 chain_signal[IEEE80211_MAX_CHAINS];
++	s8 cached_signal;
+ };
+ 
+ struct mt76_freq_range_power {
+diff --git a/mac80211.c b/mac80211.c
+--- a/mac80211.c
++++ b/mac80211.c
+@@ -1372,7 +1372,7 @@
+ static void
+ mt76_rx_convert(struct mt76_dev *dev, struct sk_buff *skb,
+ 		struct ieee80211_hw **hw,
+-		struct ieee80211_sta **sta)
++		struct ieee80211_sta **sta, int signal)
+ {
+ 	struct ieee80211_rx_status *status = IEEE80211_SKB_RXCB(skb);
+ 	struct ieee80211_hdr *hdr = mt76_skb_get_hdr(skb);
+@@ -1403,7 +1403,9 @@
+ 	status->ampdu_reference = mstat.ampdu_ref;
+ 	status->device_timestamp = mstat.timestamp;
+ 	status->mactime = mstat.timestamp;
+-	status->signal = mt76_rx_signal(mstat.chains, mstat.chain_signal);
++	if (signal == S8_MAX)
++		signal = mt76_rx_signal(mstat.chains, mstat.chain_signal);
++	status->signal = signal;
+ 	if (status->signal <= -128)
+ 		status->flag |= RX_FLAG_NO_SIGNAL_VAL;
+ 
+@@ -1604,12 +1606,15 @@
+ 
+ 	mt76_airtime_check(dev, skb);
+ 
+-	if (!wcid || !wcid->sta)
++	if (!wcid || !wcid->sta) {
++		status->cached_signal = S8_MAX;
+ 		return;
++	}
+ 
+ 	sta = container_of((void *)wcid, struct ieee80211_sta, drv_priv);
+ 
+ 	signal = mt76_rx_signal(status->chains, status->chain_signal);
++	status->cached_signal = signal;
+ 	if (signal <= 0 && signal > -128)
+ 		ewma_signal_add(&wcid->rssi, -signal);
+ 
+@@ -1674,7 +1679,7 @@
+ 		}
+ 
+ 		skb_shinfo(skb)->frag_list = NULL;
+-		mt76_rx_convert(dev, skb, &hw, &sta);
++		mt76_rx_convert(dev, skb, &hw, &sta, status->cached_signal);
+ 		if (nskb)
+ 			IEEE80211_SKB_RXCB(skb)->flag |= RX_FLAG_AMSDU_MORE;
+ 		ieee80211_rx_list(hw, sta, skb, &list);
+@@ -1689,7 +1694,7 @@
+ 			if (only_monitor)
+ 				status->flag |= RX_FLAG_ONLY_MONITOR;
+ 
+-			mt76_rx_convert(dev, skb, &hw, &sta);
++			mt76_rx_convert(dev, skb, &hw, &sta, S8_MAX);
+ 			if (nskb)
+ 				IEEE80211_SKB_RXCB(skb)->flag |= RX_FLAG_AMSDU_MORE;
+ 			ieee80211_rx_list(hw, sta, skb, &list);
