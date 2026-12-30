@@ -1,0 +1,86 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] wifi: mt76: validate Airoha NPU TX reserved memory for MT7996
+
+On AN7581 + MT7996 (Eagle), NPU WLAN firmware unconditionally clears
+0xe000 bytes of the "tx-bufid" reserved-memory region at startup and
+uses a 2 KiB buffer stride inside "tx-pkt", requiring at least 16 MiB
+even for the baseline 8192 HW TX token pool.
+
+Before calling airoha_npu_wlan_init_reserved_memory() in mt76_npu_init(),
+verify that MT7996 boards provide "tx-bufid" >= 0xe000 and "tx-pkt" >=
+16 MiB regardless of firmware filename.
+
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+---
+--- a/npu.c
++++ b/npu.c
+@@ -7,6 +7,8 @@
+ #include <linux/jhash.h>
+ #include <linux/kernel.h>
+ #include <linux/moduleparam.h>
++#include <linux/of_reserved_mem.h>
++#include <linux/sizes.h>
+ #include <net/flow_offload.h>
+ #include <net/pkt_cls.h>
+ 
+@@ -16,6 +18,8 @@
+ 
+ #define MT76_NPU_RX_BUF_SIZE	(1800 + \
+ 				 SKB_DATA_ALIGN(sizeof(struct skb_shared_info)))
++#define MT76_MT7996_NPU_TX_BUFID_MIN_SIZE	0xe000
++#define MT76_MT7996_NPU_TX_PKT_MIN_SIZE		SZ_16M
+ 
+ /* Empirical Q23 max(J->L) = 1.767 ms across 311,644 host-only A-MSDU subframes.
+  * Default 8000 us provides 4.53x margin; 0 disables ageout live.
+@@ -776,6 +780,29 @@ void mt76_npu_disable_irqs(struct mt76_d
+ }
+ EXPORT_SYMBOL_GPL(mt76_npu_disable_irqs);
+ 
++static int mt76_npu_check_resmem(struct mt76_dev *dev,
++				 struct device_node *np,
++				 const char *name, resource_size_t min_size)
++{
++	struct resource res;
++	resource_size_t size;
++	int err;
++
++	err = of_reserved_mem_region_to_resource_byname(np, name, &res);
++	if (err)
++		return err;
++
++	size = resource_size(&res);
++	if (size < min_size) {
++		dev_err(dev->dev,
++			"NPU %s reserved memory (%pa) is smaller than required %pa\n",
++			name, &size, &min_size);
++		return -ENOSPC;
++	}
++
++	return 0;
++}
++
+ int mt76_npu_init(struct mt76_dev *dev, phys_addr_t phy_addr, int type)
+ {
+ 	struct airoha_ppe_dev *ppe_dev;
+@@ -806,6 +833,21 @@ int mt76_npu_init(struct mt76_dev *dev,
+ 		goto error_npu_put;
+ 	}
+ 
++	if (is_mt7996(dev)) {
++		if (!npu->dev || !npu->dev->of_node) {
++			err = -EINVAL;
++			goto error_ppe_put;
++		}
++		err = mt76_npu_check_resmem(dev, npu->dev->of_node, "tx-bufid",
++					    MT76_MT7996_NPU_TX_BUFID_MIN_SIZE);
++		if (err)
++			goto error_ppe_put;
++		err = mt76_npu_check_resmem(dev, npu->dev->of_node, "tx-pkt",
++					    MT76_MT7996_NPU_TX_PKT_MIN_SIZE);
++		if (err)
++			goto error_ppe_put;
++	}
++
+ 	err = airoha_npu_wlan_init_reserved_memory(npu);
+ 	if (err)
+ 		goto error_ppe_put;

@@ -1,0 +1,36 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Date: Fri, 25 Dec 2026 12:00:00 +0800
+Subject: [PATCH] wifi: mt76: mt7996: fix legacy rate mode selection
+
+Apply mask->control[band].legacy before testing supp_rate, and on 2.4 GHz
+derive MODE_CCK and MODE_OFDM directly from the non-zero CCK and OFDM
+sub-bitmaps.
+
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+---
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -2516,18 +2516,18 @@ mt7996_mcu_sta_rate_ctrl_tlv(struct sk_b
+ 	ra->op_vht_rx_nss = link_sta->rx_nss ? link_sta->rx_nss - 1 : 0;
+ 	ra->op_vht_rx_nss_type = 0;
+ 
++	supp_rate &= mask->control[band].legacy;
+ 	if (supp_rate) {
+-		supp_rate &= mask->control[band].legacy;
+ 		ra->rate_len = hweight32(supp_rate);
+ 
+ 		if (band == NL80211_BAND_2GHZ) {
+-			ra->supp_mode = MODE_CCK;
+ 			ra->supp_cck_rate = supp_rate & GENMASK(3, 0);
++			if (ra->supp_cck_rate)
++				ra->supp_mode |= MODE_CCK;
+ 
+-			if (ra->rate_len > 4) {
++			ra->supp_ofdm_rate = supp_rate >> 4;
++			if (ra->supp_ofdm_rate)
+ 				ra->supp_mode |= MODE_OFDM;
+-				ra->supp_ofdm_rate = supp_rate >> 4;
+-			}
+ 		} else {
+ 			ra->supp_mode = MODE_OFDM;
+ 			ra->supp_ofdm_rate = supp_rate;

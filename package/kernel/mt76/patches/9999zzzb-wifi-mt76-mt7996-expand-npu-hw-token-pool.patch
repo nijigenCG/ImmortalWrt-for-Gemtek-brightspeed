@@ -1,0 +1,90 @@
+From: Yanghan Ye <yyh94306@gmail.com>
+Subject: [PATCH] wifi: mt76: mt7996: expand NPU HW TX token pool to 16384
+
+When Airoha NPU offload is active on MT7996 and "tx-pkt" reserves at least
+32 MiB (16384 x 2 KiB Eagle buffer stride), repartition the 24576-ID TX
+token namespace into 16384 NPU HW tokens (0..16383) and 8192 host SW tokens
+(16384..24575), publishing token_start/token_size under token_lock after
+firmware accepts the configured pool size.
+
+Signed-off-by: Yanghan Ye <yyh94306@gmail.com>
+---
+--- a/mt7996/mt7996.h
++++ b/mt7996/mt7996.h
+@@ -95,6 +95,10 @@
+ #define MT7996_EXT_EEPROM_BLOCK_SIZE	1024
+ #define MT7996_TOKEN_SIZE		16384
+ #define MT7996_HW_TOKEN_SIZE		8192
++#define MT7996_NPU_HW_TOKEN_SIZE	16384
++#define MT7996_NPU_SW_TOKEN_SIZE	(MT7996_HW_TOKEN_SIZE + \
++					 MT7996_TOKEN_SIZE - \
++					 MT7996_NPU_HW_TOKEN_SIZE)
+ 
+ #define MT7996_CFEND_RATE_DEFAULT	0x49	/* OFDM 24M */
+ #define MT7996_CFEND_RATE_11B		0x03	/* 11B LP, 11M */
+--- a/mt7996/npu.c
++++ b/mt7996/npu.c
+@@ -5,5 +5,7 @@
+  */
+ #include <linux/kernel.h>
++#include <linux/of_reserved_mem.h>
++#include <linux/sizes.h>
+ #include <linux/soc/airoha/airoha_offload.h>
+ 
+ #include "mt7996.h"
+@@ -197,10 +199,28 @@ static int mt7996_npu_txrx_offload_init(
+ 	return 0;
+ }
+ 
++static bool mt7996_npu_can_expand_hw_tokens(struct mt7996_dev *dev,
++					    struct airoha_npu *npu)
++{
++	struct resource res;
++
++	if (!is_mt7996(&dev->mt76))
++		return false;
++
++	if (of_reserved_mem_region_to_resource_byname(npu->dev->of_node,
++						      "tx-pkt", &res) ||
++	    resource_size(&res) <
++	    (resource_size_t)MT7996_NPU_HW_TOKEN_SIZE * SZ_2K)
++		return false;
++
++	return true;
++}
++
+ static int mt7996_npu_offload_init(struct mt7996_dev *dev,
+ 				   struct airoha_npu *npu)
+ {
+-	u32 val;
++	bool expand_tokens;
++	u32 val, hw_token_size, sw_token_size;
+ 	int err;
+ 
+ 	err = mt76_npu_get_msg(npu, 0, WLAN_FUNC_GET_WAIT_NPU_VERSION,
+@@ -230,12 +250,23 @@ static int mt7996_npu_offload_init(struc
+ 	if (err)
+ 		return err;
+ 
++	BUILD_BUG_ON(MT7996_NPU_SW_TOKEN_SIZE <= MT76_TOKEN_FREE_THR);
++
++	expand_tokens = mt7996_npu_can_expand_hw_tokens(dev, npu);
++	hw_token_size = expand_tokens ? MT7996_NPU_HW_TOKEN_SIZE
++				      : MT7996_HW_TOKEN_SIZE;
++	sw_token_size = expand_tokens ? MT7996_NPU_SW_TOKEN_SIZE
++				      : MT7996_TOKEN_SIZE;
++
+ 	err = mt76_npu_send_msg(npu, 0, WLAN_FUNC_SET_WAIT_TOKEN_ID_SIZE,
+-				MT7996_HW_TOKEN_SIZE, GFP_KERNEL);
++				hw_token_size, GFP_KERNEL);
+ 	if (err)
+ 		return err;
+ 
+-	dev->mt76.token_start = MT7996_HW_TOKEN_SIZE;
++	spin_lock_bh(&dev->mt76.token_lock);
++	dev->mt76.token_start = hw_token_size;
++	dev->mt76.token_size = sw_token_size;
++	spin_unlock_bh(&dev->mt76.token_lock);
+ 
+ 	return 0;
+ }
