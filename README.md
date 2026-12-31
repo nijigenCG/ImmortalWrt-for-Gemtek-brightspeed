@@ -23,33 +23,35 @@
 
 AN7581 通过 NPU/PPE 和 `bridger` 加速双万兆网口与 MT7996 无线之间的二层桥接。纯 AP 版保留 LuCI、SSH 和诊断工具，使用 Linux 6.18.60 与 [1710-ap-only.config](1710-ap-only.config)。
 
-[升级与首次登录](#flashing) · [实测报告](docs/XR1710G-749c083d.md) · [文档索引](docs/README.md) · [更新日志](CHANGELOG.md)
+[升级与首次登录](#flashing) · [最新实测报告](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md) · [文档索引](docs/README.md) · [更新日志](CHANGELOG.md)
 
-## 固件下载（`20261227-749c083d`）
+## 固件下载（`20261230-f1eb1e5d-absorb-yyh`）
 
-预编译固件与校验和均发布在 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)，**[下载前先核对分区与槽位](#flashing)**。两个包都不能从原厂系统直接安装。（注：`20261227-749c083d` 为当前生产候选，尚未完成最终性能封板；`20261228-86bd24c7` 经同机位对照见 6 GHz P4 与部分上行样本偏低，已按零退化原则撤回排除，请勿使用。）
+预编译固件与校验和均发布在 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)，**[下载前先核对分区与槽位](#flashing)**。两个包都不能从原厂系统直接安装。（注：`20261230-f1eb1e5d-absorb-yyh` 已完成同日同机位 24 轮对照、转正生产与 12 轮冷机生产态复测；`20261228-86bd24c7` 已撤回排除，请勿使用。）
 
-| 适用引导 | 当前生产候选 | 说明与校验（SHA-256） |
+| 适用引导 | 当前版本 | 说明与校验（SHA-256） |
 | :--- | :--- | :--- |
-| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-749c083d) | Ed25519 签名双槽包（当前生产候选，支持试运行 + 看门狗自动回滚；性能尚未正式封板）<br>`.tar`: `001fa30fd95737bd7fa4c6a4f143692787d2b5ba89ea9fc9c8454afe9662152a` |
-| **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | 标准 `squashfs-sysupgrade.itb`（仅通过离线构建与 `fwtool` 元数据校验，未单独实机刷写验证）<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
+| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261230-f1eb1e5d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261230-f1eb1e5d) | Ed25519 签名双槽生产包（吸收 YYH 261227 RV32 WM 叠加层、NPU 56 KiB / 16K Token 与双 PPE MTU，10/10 启动零 `TXFREE`/AER）<br>`.tar`: `8e5fda5f711402da70c1947ca98082f00e506faae61637dc57b45f49d1394226` |
+| **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | 标准 `squashfs-sysupgrade.itb`（`20261230-f1eb1e5d` 暂未单独构建单槽 `.itb`，单槽设备请暂用上一版 `749c083d`）<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
 
 ## 优化带来了什么
 
-- **满载时小请求更少卡顿（`20261227-749c083d` 实测）。** 开启 NPU A-MSDU 空闲 8 毫秒三态原子状态机释放后，B 槽同启动开关 A/B/A 对照中，后台约 1.6 Gbps 上传时低频 `TCP_NODELAY`（写入前计时）`p95` 从 **348.07 降至 34.69 ms**（`119/300 → 0/300 >100 ms`）；后续 4 负载 × 300 次 TCP/UDP 回显（合计 2,400 次）测得 `p95 = 9.06–19.29 ms`、`0/2,400 >100 ms`（注：该组缺匹配的逐轮背景实收记录，待补齐）。[测试方法与边界](docs/XR1710G-749c083d.md) · [86bd24c7 撤回与现阶段缺口说明](docs/XR1710G-20261228-86bd24c7-UPSTREAM-HARDENING.md)
-- **历史对照中下载提速。** 早期中断分核让一次 6 GHz 八流下载提高 356.8 Mbps。另一次 NPU 接收中断修复与诊断组合测试中，相对前后两组基线，6 GHz 下载中位数提高 215–298 Mbps，5 GHz 提高 257–362 Mbps。5 GHz 样本较少，各批增益不能相加。[历史对照](docs/README.md)
-- **减少跨核开销，修正统计。** NPU 中断和对应 NAPI 线程同核后，下行 IPI1 次数减少 90.3%。另修正聚合分布、错误率计数，并加固复位流程。这些改动没有独立的带宽增幅数据。
+- **吸收 YYH 261227 核心无线/NPU/WM 固件层并根治 `TXFREE` 与 NPU 越界（`20261230-f1eb1e5d-absorb-yyh` 实测）。** 引入 MT7996 RV32IMAC 4 项 WM 固件叠加（`bf_muru`/`rro_ba_fix`/`pp_ctrl_guard`/`dpd_restore_fix`）、AN7581 `npu-txbufid` 26→56 KiB 越界修复、16,384 NPU HW Token 扩容、双 PPE Egress MTU 与 12 项 `mt76` 修复。同日同机位对照中 6 GHz DL 中位由 `3,315.08` 提至 **`3,630.26 Mbps`（`+9.51%`）** 并消除 `1.65 Gbps` 中途掉速，5 GHz UL 提至 **`1,403.06–1,508.70 Mbps`（`+15.35%–+24.04%`、重传降 41–54%）**，冷机生产态 6 GHz UL 达 **`2,115.53 Mbps`（`+11.21%`、重传降 56%）**，10/10 启动 **0 `mt7996_mac_tx_free`**。[详细验收与复测报告](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md)
+- **满载时小请求更少卡顿（`20261227-749c083d` 沿用至今）。** 开启 NPU A-MSDU 空闲 8 毫秒三态原子状态机释放后，后台约 1.6 Gbps 上传时低频 `TCP_NODELAY`（写入前计时）`p95` 从 **348.07 降至 34.69 ms**（`119/300 → 0/300 >100 ms`）。[测试方法与边界](docs/XR1710G-749c083d.md)
+- **历史对照中下载提速与减核开销。** 早期中断分核、NPU 接收中断修复与 NAPI 同核（下行 IPI1 降 90.3%）均已沉淀至当前基线，各阶段增益不直接相加。[历史对照](docs/README.md)
 
-## 20261227-749c083d 实测
+## `20261230-f1eb1e5d-absorb-yyh` 实测（2026-12-31）
 
-一加 13 ↔ XR1710G 双槽版 B 槽 ↔ 万兆 NAS。每格为三轮 30 秒 TCP 接收端均值，单位 Mbps。P4、P8 分别代表四流、八流。
+一加 13（亮屏 + `hi-perf`）↔ XR1710G 双槽版 ↔ 万兆 NAS，`iperf3 -P 8 -t 20 -O 2`，3 轮接收端中位数（Mbps）：
 
-| 频段 | 下载 P4 | 下载 P8 | 上传 P4 | 上传 P8 |
-|---|---:|---:|---:|---:|
-| 5 GHz · 160 MHz · W68 | 1762.95 | 2002.80 | 1242.34 | 1330.49 |
-| 6 GHz · 320 MHz · W65 下行 / W70 上行 | 3394.48 | 3377.22 | 1802.49 | 2064.90 |
+| 频段与方向 | Slot B 基线 (`749c083d`) | Slot A 同日试跑 (`f1eb1e5d`) | Slot A 转正后冷机复测 (`f1eb1e5d`) | 关键变化 |
+|---|---:|---:|---:|---|
+| 6 GHz DL · 320 MHz | 3,315.08 | **3,630.26** (`+9.51%`) | **3,450.03** (`+4.07%`, `-59 dBm`) | 消除 `1.65G` 掉速，单秒峰 `3,788 Mbps`，AP CPU `4.78–5.57%` |
+| 6 GHz UL · 320 MHz | 1,902.34 | 1,747.97（热机末段） | **2,115.53** (`+11.21%`, `-59 dBm`) | 冷机首测最高 `2,241 Mbps`，重传 `-56%` |
+| 5 GHz UL · 160 MHz | 1,216.30 | **1,403.06** (`+15.35%`) | **1,508.70** (`+24.04%`, 7 STA) | 重传 `-41%` 至 `-54%`，最高单秒 `2,095 Mbps` |
+| 5 GHz DL · 160 MHz | 1,457.00 | 1,392.77（均值 `1,430.90`） | 1,158.95（7 STA / 40 MHz CCA） | 3 STA 空闲轮达 `1,599.77 Mbps`（峰 `1,867 Mbps`） |
 
-另测 6 GHz 四流连续下载 10 分钟，平均 **3198.52 Mbps**，600 秒均超过 2 Gbps。两个频段的上传均未达标。[52 轮完整报告](docs/XR1710G-749c083d.md)列出了较早的高速上传样本、重启波动和测试局限。
+完整 36 轮逐轮数据、芯片内 WM 遥测与已知边界见 [20261230-f1eb1e5d 验收报告](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md)；上一版 `749c083d` 52 轮长测见 [XR1710G-749c083d.md](docs/XR1710G-749c083d.md)。
 
 <a id="flashing"></a>
 ## 刷机与快速上线指南
@@ -87,7 +89,7 @@ df -h /tmp
 - **SSH** 将原包上传到 `/tmp/`，先验签并核对目标槽和版本。
 
 ```sh
-bundle=/tmp/immortalwrt-nijigencg-20261227-749c083d-pure-ap-xr1710g-ab1.tar
+bundle=/tmp/immortalwrt-nijigencg-20261230-f1eb1e5d-absorb-yyh-pure-ap-xr1710g-ab1.tar
 sha256sum "$bundle"
 xr-ab verify "$bundle"
 ```
@@ -159,7 +161,7 @@ wc -l /sys/kernel/debug/ppe/bind
 - `npu_tx_band_map=2` 将 5、6 GHz 发送映射到 WDMA0。NPU A-MSDU 空闲释放默认 8000 µs。
 - `dl_ofdma=0` 用于规避 5 GHz 持续降速。它会关闭**全部三个频段**的下行 OFDMA，密集终端场景可能损失效率。[双机对照](docs/XR1710G-MU-SLOWDOWN.md)
 - 5、6 GHz 为兼容性关闭发射波束成形，保留接收能力。6 GHz 主动广播探测响应间隔为 20 TU。请按当地允许的频段和功率配置。
-- 旧版在大量终端开机重连时偶发 `mt7996_mac_tx_free` 告警，与吞吐变化的关系尚未证实。
+- `20261230-f1eb1e5d` 通过 `9999zzw` 在冷启动/复位时跳过 NPU 独占的 `TXFREE`/RRO 环，10/10 次实机启动均未再出现 `mt7996_mac_tx_free` 告警。
 
 ## 自行编译与门禁验证
 
@@ -195,4 +197,4 @@ staging_dir/host/bin/fwtool -i - "$out"/*-gemtek_xr1710g-squashfs-sysupgrade.itb
 ## 鸣谢与协议
 
 - **原创独立资料（NO CLAUDE 协议）**：本项目由 `nijigenCG` 原创且可独立许可的文档、报告、脚本与资料采用 **[MITNC-1.0 — MIT + NO CLAUDE](LICENSE-MITNC-1.0.md)**（`SPDX-License-Identifier: LicenseRef-MITNC-1.0`），明确禁止 Anthropic, PBC 及其关联方使用，并禁止任何接收方直接或间接将受覆盖材料用于 Claude 模型、Claude Code 或任何使用 Claude 的服务、工具、Agent、集成与工作流。
-- **上游与衍生代码**：感谢 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 与 [OpenWrt](https://openwrt.org/) 社区。上游源码及其衍生修改继续沿用 [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html)（见 [`COPYING`](COPYING) 与 [`LICENSES/`](LICENSES/)）及各自原始许可条款，不受 `MITNC-1.0` 附加限制影响。
+- **上游与衍生代码**：感谢 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt)、[OpenWrt](https://openwrt.org/) 社区以及 [YYH2913/openwrt](https://github.com/YYH2913/openwrt)（`20261230-f1eb1e5d` 吸收的 MT7996 RV32 WM 叠加框架与相关无线/NPU/PPE 修复已保留全部原始作者署名）。上游源码及其衍生修改继续沿用 [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html)（见 [`COPYING`](COPYING) 与 [`LICENSES/`](LICENSES/)）及各自原始许可条款，不受 `MITNC-1.0` 附加限制影响。

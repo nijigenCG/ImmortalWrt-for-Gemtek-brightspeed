@@ -21,33 +21,35 @@ This build turns the **Gemtek / Brightspeed XR1710G** into a tri-band Wi-Fi 7 ac
 
 The AN7581 bridges two 10 GbE ports and MT7996 Wi-Fi through NPU/PPE and `bridger`. The Pure-AP profile includes LuCI, SSH and diagnostic tools. It uses Linux 6.18.60 and [1710-ap-only.config](1710-ap-only.config).
 
-[Upgrade and first login](#flashing) · [Measurements](docs/XR1710G-749c083d.en.md) · [Documentation](docs/README.en.md) · [Changes](CHANGELOG.en.md)
+[Upgrade and first login](#flashing) · [Latest Measurements](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md) · [Documentation](docs/README.en.md) · [Changes](CHANGELOG.en.md)
 
-## Firmware downloads (`20261227-749c083d`)
+## Firmware downloads (`20261230-f1eb1e5d-absorb-yyh`)
 
-Prebuilt images and checksums are published on [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases). **[Check your layout before downloading](#flashing).** Neither file is a factory installer. *(Note: `20261227-749c083d` is the current production candidate and is not yet performance-frozen; `20261228-86bd24c7` was withdrawn and excluded after same-position testing showed lower 6 GHz P4 and upload samples.)*
+Prebuilt images and checksums are published on [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases). **[Check your layout before downloading](#flashing).** Neither file is a factory installer. *(Note: `20261230-f1eb1e5d-absorb-yyh` completed 24 same-day comparison runs, production promotion on Slot A, and 12 cool-state production re-test runs; `20261228-86bd24c7` remains withdrawn.)*
 
-| Bootloader | Current Production Candidate | Format & SHA-256 |
+| Bootloader | Current Release | Format & SHA-256 |
 | :--- | :--- | :--- |
-| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261227-749c083d) | Ed25519-signed dual-slot bundle (current production candidate, `xr-ab` trial boot + watchdog auto-rollback; not yet performance-frozen)<br>`.tar`: `001fa30fd95737bd7fa4c6a4f143692787d2b5ba89ea9fc9c8454afe9662152a` |
-| **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | Standard `squashfs-sysupgrade.itb` (offline build & `fwtool` metadata checked only; not separately flashed on hardware)<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
+| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261230-f1eb1e5d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261230-f1eb1e5d) | Ed25519-signed dual-slot production bundle (MT7996 RV32 WM overlays, NPU 56 KiB / 16K tokens, dual-PPE MTU, 10/10 boots 0 `TXFREE`/AER)<br>`.tar`: `8e5fda5f711402da70c1947ca98082f00e506faae61637dc57b45f49d1394226` |
+| **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | Standard `squashfs-sysupgrade.itb` (`20261230-f1eb1e5d` single-slot `.itb` not built separately; single-slot units stay on `749c083d`)<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
 
 ## What improved
 
-- **Fewer long stalls under load (`20261227-749c083d`).** With the 8 ms 3-state atomic NPU A-MSDU idle timer enabled, same-boot on/off A/B/A under ~1.6 Gbps background upload cut pre-write `TCP_NODELAY` P95 from **348.07 to 34.69 ms** (`119/300 → 0/300 >100 ms`). A follow-up 4-load × 300-request TCP/UDP matrix (2,400 requests) measured `p95 = 9.06–19.29 ms` and `0/2,400 >100 ms` (note: matched per-run background throughput logs were not captured and remain to be re-collected). [Method and limits](docs/XR1710G-749c083d.en.md) · [86bd24c7 withdrawal & current audit status](docs/XR1710G-20261228-86bd24c7-UPSTREAM-HARDENING.md)
-- **Higher download throughput in earlier trials.** Spreading IRQs across cores added 356.8 Mbps in one 6 GHz P8 trial. In a separate test, the NPU RX interrupt fix and diagnostics gained 215–298 Mbps on 6 GHz and 257–362 Mbps on 5 GHz against two controls. The 5 GHz sample was small. The gains cannot be added. [Historical tests](docs/README.en.md)
-- **Less CPU work and clearer diagnostics.** Keeping each NPU IRQ and its NAPI thread on the same core reduced downlink IPI1 counts by 90.3%. We also corrected aggregation and packet error counters and hardened reset handling. These changes have no separate bandwidth estimate.
+- **Absorbed YYH 261227 wireless/NPU/WM stack and eliminated boot-time `TXFREE` & NPU overrun (`20261230-f1eb1e5d-absorb-yyh`).** Added the MT7996 RV32IMAC 4-overlay WM framework (`bf_muru`/`rro_ba_fix`/`pp_ctrl_guard`/`dpd_restore_fix`), AN7581 `npu-txbufid` 26→56 KiB overrun fix, 16,384 NPU HW token pool, dual-PPE egress MTU, and 12 `mt76` patches. Same-day testing lifted 6 GHz DL from `3,315.08` to **`3,630.26 Mbps` (`+9.51%`)** while eliminating `1.65 Gbps` mid-stream dips, boosted 5 GHz UL to **`1,403.06–1,508.70 Mbps` (`+15.35%–+24.04%`, retries `-41%` to `-54%`)**, raised cool-state 6 GHz UL to **`2,115.53 Mbps` (`+11.21%`, retries `-56%`)**, and logged **0 `mt7996_mac_tx_free`** across 10/10 boots. [Full report](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md)
+- **Fewer long stalls under load (`20261227-749c083d`, retained).** With the 8 ms 3-state atomic NPU A-MSDU idle timer enabled, same-boot on/off A/B/A under ~1.6 Gbps background upload cut pre-write `TCP_NODELAY` P95 from **348.07 to 34.69 ms** (`119/300 → 0/300 >100 ms`). [Method and limits](docs/XR1710G-749c083d.en.md)
+- **Earlier IRQ, RX mask, and NAPI affinity gains** remain carried forward in this baseline. [Historical tests](docs/README.en.md)
 
-## Measurements for 20261227-749c083d
+## Measurements for `20261230-f1eb1e5d-absorb-yyh` (2026-12-31)
 
-OnePlus 13 ↔ XR1710G slot B ↔ 10 GbE NAS. Each cell shows the mean receiver throughput in Mbps for three 30-second TCP runs. P4 and P8 use four and eight streams.
+OnePlus 13 (screen awake + `hi-perf`) ↔ XR1710G dual-slot ↔ 10 GbE NAS, `iperf3 -P 8 -t 20 -O 2`, 3-run receiver median (Mbps):
 
-| Radio | Download P4 | Download P8 | Upload P4 | Upload P8 |
-|---|---:|---:|---:|---:|
-| 5 GHz · 160 MHz · W68 | 1762.95 | 2002.80 | 1242.34 | 1330.49 |
-| 6 GHz · 320 MHz · W65 DL / W70 UL | 3394.48 | 3377.22 | 1802.49 | 2064.90 |
+| Band & Direction | Slot B Control (`749c083d`) | Slot A Same-Day Trial (`f1eb1e5d`) | Slot A Cool Production Re-Test (`f1eb1e5d`) | Key Notes |
+|---|---:|---:|---:|---|
+| 6 GHz DL · 320 MHz | 3,315.08 | **3,630.26** (`+9.51%`) | **3,450.03** (`+4.07%`, `-59 dBm`) | Zero `1.65G` stalls; 1s peak `3,788 Mbps`; AP CPU `4.78–5.57%` |
+| 6 GHz UL · 320 MHz | 1,902.34 | 1,747.97 (warm phone tail) | **2,115.53** (`+11.21%`, `-59 dBm`) | Peak run `2,241 Mbps`; TCP retries `-56%` |
+| 5 GHz UL · 160 MHz | 1,216.30 | **1,403.06** (`+15.35%`) | **1,508.70** (`+24.04%`, 7 STAs) | Retries `-41%` to `-54%`; 1s peak `2,095 Mbps` |
+| 5 GHz DL · 160 MHz | 1,457.00 | 1,392.77 (mean `1,430.90`) | 1,158.95 (7 STAs / 40 MHz CCA) | Lighter-contention `r3` reached `1,599.77 Mbps` (peak `1,867`) |
 
-A separate ten-minute 6 GHz P4 download averaged **3198.52 Mbps** with all 600 seconds above 2 Gbps. Both upload targets remain open. The [52-run report](docs/XR1710G-749c083d.en.md) includes the earlier faster upload sample, reboot variation and test limits.
+See the [full 36-run report](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md) for per-run metrics, live WM telemetry, and caveats; see [XR1710G-749c083d.en.md](docs/XR1710G-749c083d.en.md) for the previous 52-run baseline.
 
 <a id="flashing"></a>
 ## Flashing & Pure-AP Setup
@@ -85,7 +87,7 @@ First-time A/B migration requires serial access, a secondary bootloader and UBI 
 - **SSH** users can upload the intact bundle to `/tmp/` and verify its signature, target and version:
 
 ```sh
-bundle=/tmp/immortalwrt-nijigencg-20261227-749c083d-pure-ap-xr1710g-ab1.tar
+bundle=/tmp/immortalwrt-nijigencg-20261230-f1eb1e5d-absorb-yyh-pure-ap-xr1710g-ab1.tar
 sha256sum "$bundle"
 xr-ab verify "$bundle"
 ```
@@ -157,7 +159,7 @@ Use `ethtool wan` for a WAN uplink. Speed and duplex depend on both link partner
 - `npu_tx_band_map=2` puts 5 and 6 GHz TX on WDMA0. NPU A-MSDU idle ageout defaults to 8000 µs.
 - `dl_ofdma=0` mitigates a persistent 5 GHz slowdown. It disables downlink OFDMA on **all three bands** and may reduce efficiency with many clients. [Two-client test](docs/XR1710G-MU-SLOWDOWN.en.md)
 - The 5 and 6 GHz radios disable transmit beamforming for compatibility and retain receive beamforming. Unsolicited 6 GHz probe responses use a 20 TU interval. Use locally permitted radio settings.
-- Earlier tests occasionally logged a boot-time `mt7996_mac_tx_free` warning during mass reconnection. Its relationship to throughput remains unproven.
+- `20261230-f1eb1e5d` skips NPU-owned `TXFREE`/RRO rings on cold boot and reset (`9999zzw`), recording 0 `mt7996_mac_tx_free` warnings across 10/10 hardware boots.
 
 ## Build & Offline Artifact Gate
 
@@ -193,4 +195,4 @@ Use a clean output directory with one matching image. Check `supported_devices` 
 ## Credits & License
 
 - **Standalone original materials (NO CLAUDE)**: Licensed under **[MITNC-1.0 — MIT + NO CLAUDE](LICENSE-MITNC-1.0.md)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`). No permission is granted to Anthropic, PBC, and Covered Materials may not be provided or used directly or indirectly with Claude models, Claude Code, or any service, tool, agent, integration, or workflow using Claude.
-- **Upstream & derivative code**: Thanks to [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) & [OpenWrt](https://openwrt.org/). Upstream source and derivative modifications remain governed by [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html) (see [`COPYING`](COPYING) and [`LICENSES/`](LICENSES/)) and their respective original terms, unaffected by `MITNC-1.0`.
+- **Upstream & derivative code**: Thanks to [ImmortalWrt](https://github.com/immortalwrt/immortalwrt), [OpenWrt](https://openwrt.org/), and [YYH2913/openwrt](https://github.com/YYH2913/openwrt) (the MT7996 RV32 WM overlay framework and related wireless/NPU/PPE fixes absorbed in `20261230-f1eb1e5d` retain all original authorship). Upstream source and derivative modifications remain governed by [GPL-2.0-only](https://spdx.org/licenses/GPL-2.0-only.html) (see [`COPYING`](COPYING) and [`LICENSES/`](LICENSES/)) and their respective original terms, unaffected by `MITNC-1.0`.

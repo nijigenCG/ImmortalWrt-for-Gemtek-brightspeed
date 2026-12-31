@@ -2,6 +2,11 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Documentation](docs/README.en.md)
 
+## 30–31 December 2026
+
+- `f1eb1e5d` (`20261230-f1eb1e5d-absorb-yyh`, `mt76` r19) absorbs the MT7996 RV32IMAC 4-overlay WM framework (`bf_muru`, `rro_ba_fix`, `pp_ctrl_guard`, `dpd_restore_fix`), AN7581 `npu-txbufid` 26→56 KiB overrun fix, 16,384 NPU HW token pool, dual-PPE egress MTU, and 12 `mt76` fixes from `YYH2913/openwrt@47ba4879`, while retaining our AB1 dual-slot safety stack, `bridger` eBPF, and 8 ms 3-state atomic NPU A-MSDU ageout FSM.
+- [Same-day 24-run comparison and 12-run cool production re-test](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md): 6 GHz DL rose to `3,630.26 Mbps` (`+9.51%`, eliminating `1.65 Gbps` stalls), cool-state 6 GHz UL reached `2,115.53 Mbps` (`+11.21%`, retries `-56%`), 5 GHz UL rose to `1,403.06–1,508.70 Mbps` (`+15.35%–+24.04%`), and 10/10 boots logged 0 `mt7996_mac_tx_free` / 0 AER. Promoted to production on Slot A and published as a signed AB1 dual-slot release.
+
 ## 27 December 2026
 
 - `21d922f5` added an idle check on both NPU RX queues. The host can now release an aggregate when PPE forwards later subframes. The default is 8000 µs.

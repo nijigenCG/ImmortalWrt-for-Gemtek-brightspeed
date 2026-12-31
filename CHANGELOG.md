@@ -2,6 +2,11 @@
 
 **简体中文** · [English](CHANGELOG.en.md) · [文档中心](docs/README.md)
 
+## 2026-12-30 / 2026-12-31
+
+- `f1eb1e5d`（`20261230-f1eb1e5d-absorb-yyh`，`mt76` r19）吸收 `YYH2913/openwrt@47ba4879` 的 MT7996 RV32IMAC 4 项 WM 固件叠加层（`bf_muru` / `rro_ba_fix` / `pp_ctrl_guard` / `dpd_restore_fix`）、AN7581 `npu-txbufid` 26→56 KiB 越界修复、16,384 NPU HW Token 扩容、双 PPE Egress MTU 与 12 项 `mt76` 驱动修复，同时完整保留本仓 AB1 双槽安全、`bridger` eBPF 与 8 ms 三态原子 NPU A-MSDU 老化状态机。
+- [同日 24 轮对照与 12 轮冷机生产态复测](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md)：6 GHz DL 提至 `3,630.26 Mbps`（`+9.51%`，消除 `1.65 Gbps` 掉速），冷机 6 GHz UL 提至 `2,115.53 Mbps`（`+11.21%`，重传 `-56%`），5 GHz UL 提至 `1,403.06–1,508.70 Mbps`（`+15.35%–+24.04%`），10/10 次启动零 `mt7996_mac_tx_free` / 零 AER；已转正 Slot A 生产并发布双槽签名包。
+
 ## 2026-12-27
 
 - `21d922f5` 对两个 NPU 接收队列增加空闲定时检查，避免主机等待已被 PPE 转发的后续子帧。默认 8000 µs。
