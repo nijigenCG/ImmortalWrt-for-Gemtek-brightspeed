@@ -36,7 +36,7 @@ AN7581 通过 NPU/PPE 和 `bridger` 加速双万兆网口与 MT7996 无线之间
 
 ## 优化带来了什么
 
-- **吸收 YYH 261227 核心无线/NPU/WM 固件层并根治 `TXFREE` 与 NPU 越界（`20261230-f1eb1e5d-absorb-yyh` 实测）。** 引入 MT7996 RV32IMAC 4 项 WM 固件叠加（`bf_muru`/`rro_ba_fix`/`pp_ctrl_guard`/`dpd_restore_fix`）、AN7581 `npu-txbufid` 26→56 KiB 越界修复、16,384 NPU HW Token 扩容、双 PPE Egress MTU 与 12 项 `mt76` 修复。同日同机位对照中 6 GHz DL 中位由 `3,315.08` 提至 **`3,630.26 Mbps`（`+9.51%`）** 并消除 `1.65 Gbps` 中途掉速，5 GHz UL 提至 **`1,403.06–1,508.70 Mbps`（`+15.35%–+24.04%`、重传降 41–54%）**，冷机生产态 6 GHz UL 达 **`2,115.53 Mbps`（`+11.21%`、重传降 56%）**，10/10 启动 **0 `mt7996_mac_tx_free`**。[详细验收与复测报告](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md)
+- **核心无线/NPU/WM 固件层并根治 `TXFREE` 与 NPU 越界（`20261230-f1eb1e5d-absorb-yyh` 实测）。** 引入 MT7996 RV32IMAC 4 项 WM 固件叠加（`bf_muru`/`rro_ba_fix`/`pp_ctrl_guard`/`dpd_restore_fix`）、AN7581 `npu-txbufid` 26→56 KiB 越界修复、16,384 NPU HW Token 扩容、双 PPE Egress MTU 与 12 项 `mt76` 修复。同日同机位对照中 6 GHz DL 中位由 `3,315.08` 提至 **`3,630.26 Mbps`（`+9.51%`）** 并消除 `1.65 Gbps` 中途掉速，5 GHz UL 提至 **`1,403.06–1,508.70 Mbps`（`+15.35%–+24.04%`、重传降 41–54%）**，冷机生产态 6 GHz UL 达 **`2,115.53 Mbps`（`+11.21%`、重传降 56%）**，10/10 启动 **0 `mt7996_mac_tx_free`**。[详细验收与复测报告](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md)
 - **满载时小请求更少卡顿（`20261227-749c083d` 沿用至今）。** 开启 NPU A-MSDU 空闲 8 毫秒三态原子状态机释放后，后台约 1.6 Gbps 上传时低频 `TCP_NODELAY`（写入前计时）`p95` 从 **348.07 降至 34.69 ms**（`119/300 → 0/300 >100 ms`）。[测试方法与边界](docs/XR1710G-749c083d.md)
 - **历史对照中下载提速与减核开销。** 早期中断分核、NPU 接收中断修复与 NAPI 同核（下行 IPI1 降 90.3%）均已沉淀至当前基线，各阶段增益不直接相加。[历史对照](docs/README.md)
 
