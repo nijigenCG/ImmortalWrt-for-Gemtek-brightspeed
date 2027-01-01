@@ -1,0 +1,27 @@
+Subject: [PATCH] net: airoha: recycle skb heads after successful TX
+
+普通 TX 完成已处于 NAPI。
+复用内核现有 skb 头的本地批量回收缓存。
+
+仅成功完成调用 napi_consume_skb()。
+DROP 保留原释放方法，异常清退不变。
+原 DMA、BQL、队列和同步流程不变。
+
+成功释放使用 consume trace，而非未指定 drop。
+只涉及主机软件发送，不承诺硬件卸载提速。
+
+---
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -1485,7 +1485,10 @@
+ 				netdev_tx_completed_queue(txq, 1, skb->len);
+ 			}
+ 
+-			dev_kfree_skb_any(skb);
++			if (desc_ctrl & QDMA_DESC_DROP_MASK)
++				dev_kfree_skb_any(skb);
++			else
++				napi_consume_skb(skb, budget);
+ 		}
+ 
+ 		if (q->txq_stopped && q->ndesc - q->queued >= q->free_thr) {
