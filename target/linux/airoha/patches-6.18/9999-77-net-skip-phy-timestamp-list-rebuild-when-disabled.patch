@@ -1,0 +1,34 @@
+Subject: [PATCH] net: skip PHY timestamp list rebuild when disabled
+
+关闭 PHY 时间戳暂存时，该帮助函数恒返 false。
+无需逐帧摘链、加入临时链表，再整批接回。
+保留每帧软件时间戳检查及其动态条件。
+启用 PHY 时间戳的配置保持原处理。
+
+合法输入链表、顺序和原接收路径保持。
+实际发生的链表修改仍使用原完整性检查。
+破损输入的冗余检查时机可能不同。
+仅减少主机批量 RX 工作，未上机测速。
+
+---
+--- a/net/core/dev.c
++++ b/net/core/dev.c
+@@ -6383,11 +6383,14 @@
+ 	list_for_each_entry_safe(skb, next, head, list) {
+ 		net_timestamp_check(READ_ONCE(net_hotdata.tstamp_prequeue),
+ 				    skb);
+-		skb_list_del_init(skb);
+-		if (!skb_defer_rx_timestamp(skb))
+-			list_add_tail(&skb->list, &sublist);
++		if (IS_ENABLED(CONFIG_NETWORK_PHY_TIMESTAMPING)) {
++			skb_list_del_init(skb);
++			if (!skb_defer_rx_timestamp(skb))
++				list_add_tail(&skb->list, &sublist);
++		}
+ 	}
+-	list_splice_init(&sublist, head);
++	if (IS_ENABLED(CONFIG_NETWORK_PHY_TIMESTAMPING))
++		list_splice_init(&sublist, head);
+ 
+ 	rcu_read_lock();
+ #ifdef CONFIG_RPS
