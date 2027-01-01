@@ -4,7 +4,7 @@
 
 ## 1 January 2027
 
-- `ab4b55cd` (`20270101-ab4b55cd-wa-ps-msdu`, `mt76` r20) adds `9999zzzd`, issuing MT7996 WA's native `MCU_WA_EXT_CMD(0x0f)` during firmware init (cold boot and L2 SER recovery) when Airoha NPU offload is active to raise `g_u4PerPsStaMaxMsduNum` from `128` to `2048` (zero WA binary patching; caps any deeply sleeping STA to ≤27% of the 7,592-page PLE HIF pool).
+- `ab4b55cd` (`20270101-ab4b55cd-wa-ps-msdu`, `mt76` r20) adds `9999zzzd`, issuing MT7996 WA's native `MCU_WA_EXT_CMD(0x0f)` during firmware init (cold boot and L2 SER recovery) when Airoha NPU offload is active to raise `g_u4PerPsStaMaxMsduNum` from `128` to `2048` (zero WA binary patching; Plan B `5.5 ms` PLE sampling verified `38.0%–42.1%` peak under dual-STA overlapping sleep and `3.9–4.2 ms` / `0.0%` loss on a concurrent interactive STA).
 - [Silicon diagnosis, threshold sweep & production re-test](docs/XR1710G-20270101-ab4b55cd-WA-PS-MSDU.md): eliminates `WA StaRec PsCtrl` (`TXFREE STAT=2`) burst drops during 5/6 GHz background scans and micro-sleeps (`10,240–15,788 → 0`, `-100%`), lifts 6 GHz scan-window throughput **`+16.38%–+28.40%`** (`min_1s` `+71.2%–+141.5%`, `retx/GiB` `-69.5%–-82.6%`), keeps steady 6 GHz DL at `3,528–3,567 Mbps` and 6 GHz UL at `1,954.30 Mbps` (`+7.66%`) with 36 2.4 GHz IoT clients healthy and 0 AER / 0 `dmesg` warnings. Promoted to production on Slot B and published as a signed AB1 release (Slot A keeps `20261230-f1eb1e5d` intact).
 
 ## 30–31 December 2026
