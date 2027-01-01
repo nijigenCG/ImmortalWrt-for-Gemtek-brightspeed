@@ -23,19 +23,20 @@
 
 AN7581 通过 NPU/PPE 和 `bridger` 加速双万兆网口与 MT7996 无线之间的二层桥接。纯 AP 版保留 LuCI、SSH 和诊断工具，使用 Linux 6.18.60 与 [1710-ap-only.config](1710-ap-only.config)。
 
-[升级与首次登录](#flashing) · [最新实测报告](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md) · [文档索引](docs/README.md) · [更新日志](CHANGELOG.md)
+[升级与首次登录](#flashing) · [最新实测报告](docs/XR1710G-20270101-ab4b55cd-WA-PS-MSDU.zh.md) · [文档索引](docs/README.md) · [更新日志](CHANGELOG.md)
 
-## 固件下载（`20261230-f1eb1e5d-absorb-yyh`）
+## 固件下载（`20270101-ab4b55cd-wa-ps-msdu`）
 
-预编译固件与校验和均发布在 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)，**[下载前先核对分区与槽位](#flashing)**。两个包都不能从原厂系统直接安装。（注：`20261230-f1eb1e5d-absorb-yyh` 已完成同日同机位 24 轮对照、转正生产与 12 轮冷机生产态复测；`20261228-86bd24c7` 已撤回排除，请勿使用。）
+预编译固件与校验和均发布在 [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases)，**[下载前先核对分区与槽位](#flashing)**。两个包都不能从原厂系统直接安装。（注：`20270101-ab4b55cd-wa-ps-msdu` 已完成单变量阶梯对照、冷启动 WA SRAM 读回、转正 Slot B 生产与全项回归复测；`20261228-86bd24c7` 已撤回排除，请勿使用。）
 
 | 适用引导 | 当前版本 | 说明与校验（SHA-256） |
 | :--- | :--- | :--- |
-| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261230-f1eb1e5d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261230-f1eb1e5d) | Ed25519 签名双槽生产包（吸收 YYH 261227 RV32 WM 叠加层、NPU 56 KiB / 16K Token 与双 PPE MTU，10/10 启动零 `TXFREE`/AER）<br>`.tar`: `8e5fda5f711402da70c1947ca98082f00e506faae61637dc57b45f49d1394226` |
+| **已完成双槽 A/B 迁移**<br>配套引导  [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20270101-ab4b55cd`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20270101-ab4b55cd) | Ed25519 签名双槽生产包（在 `f1eb1e5d` 底座上通过原生 `MCU_WA_EXT_CMD(0x0f)` 根治 NPU 卸载下 `WA StaRec PsCtrl` `PM=1` 丢包，0 `TXFREE`/AER）<br>`.tar`: `ab23482925c202af613d0aafdb2ba3a10f9c396f4a672fc6dffd135ad94b8775` |
 | **兼容单槽 `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | 标准 `squashfs-sysupgrade.itb`（`20261230-f1eb1e5d` 暂未单独构建单槽 `.itb`，单槽设备请暂用上一版 `749c083d`）<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
 
 ## 优化带来了什么
 
+- **原生根治 NPU 卸载下 MT7996 WA `StaRec PsCtrl` 丢包（`20270101-ab4b55cd-wa-ps-msdu` 实测）。** 通过 WA 原生 `MCU_WA_EXT_CMD(0x0f)` 在 NPU 卸载下将每节电终端缓冲上限由 `128` 提至 `2048`（零闭源固件改写，单休眠终端仍限 ≤27% PLE HIF 配额）。真实后台扫描下 6 GHz 丢包由 `10,240–15,788` 降至 **`0`（`-100%`）**，吞吐提升 **`+16.38%–+28.40%`**（`min_1s` **`+71.2%–+141.5%`**，`retx/GiB` **`-69.5%–-82.6%`**），稳态 6 GHz DL 保持 `3,528–3,567 Mbps`、6 GHz UL `1,954.30 Mbps`（`+7.66%`）。[详细验证报告](docs/XR1710G-20270101-ab4b55cd-WA-PS-MSDU.zh.md)
 - **核心无线/NPU/WM 固件层并根治 `TXFREE` 与 NPU 越界（`20261230-f1eb1e5d-absorb-yyh` 实测）。** 引入 MT7996 RV32IMAC 4 项 WM 固件叠加（`bf_muru`/`rro_ba_fix`/`pp_ctrl_guard`/`dpd_restore_fix`）、AN7581 `npu-txbufid` 26→56 KiB 越界修复、16,384 NPU HW Token 扩容、双 PPE Egress MTU 与 12 项 `mt76` 修复。同日同机位对照中 6 GHz DL 中位由 `3,315.08` 提至 **`3,630.26 Mbps`（`+9.51%`）** 并消除 `1.65 Gbps` 中途掉速，5 GHz UL 提至 **`1,403.06–1,508.70 Mbps`（`+15.35%–+24.04%`、重传降 41–54%）**，冷机生产态 6 GHz UL 达 **`2,115.53 Mbps`（`+11.21%`、重传降 56%）**，10/10 启动 **0 `mt7996_mac_tx_free`**。[详细验收与复测报告](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.zh.md)
 - **满载时小请求更少卡顿（`20261227-749c083d` 沿用至今）。** 开启 NPU A-MSDU 空闲 8 毫秒三态原子状态机释放后，后台约 1.6 Gbps 上传时低频 `TCP_NODELAY`（写入前计时）`p95` 从 **348.07 降至 34.69 ms**（`119/300 → 0/300 >100 ms`）。[测试方法与边界](docs/XR1710G-749c083d.md)
 - **历史对照中下载提速与减核开销。** 早期中断分核、NPU 接收中断修复与 NAPI 同核（下行 IPI1 降 90.3%）均已沉淀至当前基线，各阶段增益不直接相加。[历史对照](docs/README.md)
@@ -89,7 +90,7 @@ df -h /tmp
 - **SSH** 将原包上传到 `/tmp/`，先验签并核对目标槽和版本。
 
 ```sh
-bundle=/tmp/immortalwrt-nijigencg-20261230-f1eb1e5d-absorb-yyh-pure-ap-xr1710g-ab1.tar
+bundle=/tmp/immortalwrt-nijigencg-20270101-ab4b55cd-wa-ps-msdu-pure-ap-xr1710g-ab1.tar
 sha256sum "$bundle"
 xr-ab verify "$bundle"
 ```

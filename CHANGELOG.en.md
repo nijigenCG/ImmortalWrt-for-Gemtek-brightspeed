@@ -2,6 +2,11 @@
 
 [简体中文](CHANGELOG.md) · **English** · [Documentation](docs/README.en.md)
 
+## 1 January 2027
+
+- `ab4b55cd` (`20270101-ab4b55cd-wa-ps-msdu`, `mt76` r20) adds `9999zzzd`, issuing MT7996 WA's native `MCU_WA_EXT_CMD(0x0f)` during firmware init (cold boot and L2 SER recovery) when Airoha NPU offload is active to raise `g_u4PerPsStaMaxMsduNum` from `128` to `2048` (zero WA binary patching; caps any deeply sleeping STA to ≤27% of the 7,592-page PLE HIF pool).
+- [Silicon diagnosis, threshold sweep & production re-test](docs/XR1710G-20270101-ab4b55cd-WA-PS-MSDU.md): eliminates `WA StaRec PsCtrl` (`TXFREE STAT=2`) burst drops during 5/6 GHz background scans and micro-sleeps (`10,240–15,788 → 0`, `-100%`), lifts 6 GHz scan-window throughput **`+16.38%–+28.40%`** (`min_1s` `+71.2%–+141.5%`, `retx/GiB` `-69.5%–-82.6%`), keeps steady 6 GHz DL at `3,528–3,567 Mbps` and 6 GHz UL at `1,954.30 Mbps` (`+7.66%`) with 36 2.4 GHz IoT clients healthy and 0 AER / 0 `dmesg` warnings. Promoted to production on Slot B and published as a signed AB1 release (Slot A keeps `20261230-f1eb1e5d` intact).
+
 ## 30–31 December 2026
 
 - `f1eb1e5d` (`20261230-f1eb1e5d-absorb-yyh`, `mt76` r19) absorbs the MT7996 RV32IMAC 4-overlay WM framework (`bf_muru`, `rro_ba_fix`, `pp_ctrl_guard`, `dpd_restore_fix`), AN7581 `npu-txbufid` 26→56 KiB overrun fix, 16,384 NPU HW token pool, dual-PPE egress MTU, and 12 `mt76` fixes from `YYH2913/openwrt@47ba4879`, while retaining our AB1 dual-slot safety stack, `bridger` eBPF, and 8 ms 3-state atomic NPU A-MSDU ageout FSM.

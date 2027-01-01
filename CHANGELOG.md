@@ -2,6 +2,11 @@
 
 **简体中文** · [English](CHANGELOG.en.md) · [文档中心](docs/README.md)
 
+## 2027-01-01
+
+- `ab4b55cd`（`20270101-ab4b55cd-wa-ps-msdu`，`mt76` r20）新增原生驱动补丁 `9999zzzd`，在 MT7996 启用 Airoha NPU 卸载时于固件初始化（冷启动与 L2 SER 恢复）下发 WA 原生 `MCU_WA_EXT_CMD(0x0f)`，将每节电终端缓冲上限 `g_u4PerPsStaMaxMsduNum` 由默认 `128` 提升至 `2048`（零闭源固件改写，同时保留单休眠终端 ≤27% PLE HIF 安全上限）。
+- [硅级定位、阶梯对照与生产态复测](docs/XR1710G-20270101-ab4b55cd-WA-PS-MSDU.zh.md)：彻底消除 5 GHz / 6 GHz 后台扫描与微休眠期间的 `WA StaRec PsCtrl`（`TXFREE STAT=2`）成批丢包（`10,240–15,788 → 0`，`-100%`）；6 GHz 扫描窗吞吐提升 **`+16.38%–+28.40%`**（`min_1s` `+71.2%–+141.5%`，`retx/GiB` `-69.5%–-82.6%`），生产态 6 GHz DL 稳态 `3,528–3,567 Mbps`、6 GHz UL `1,954.30 Mbps`（`+7.66%`）、36 台 2.4G IoT 稳定在线、零 AER/零 `dmesg` 告警；已转正 Slot B 生产并发布双槽签名包（Slot A 完整保留 `20261230-f1eb1e5d` 备槽）。
+
 ## 2026-12-30 / 2026-12-31
 
 - `f1eb1e5d`（`20261230-f1eb1e5d-absorb-yyh`，`mt76` r19）吸收 `YYH2913/openwrt@47ba4879` 的 MT7996 RV32IMAC 4 项 WM 固件叠加层（`bf_muru` / `rro_ba_fix` / `pp_ctrl_guard` / `dpd_restore_fix`）、AN7581 `npu-txbufid` 26→56 KiB 越界修复、16,384 NPU HW Token 扩容、双 PPE Egress MTU 与 12 项 `mt76` 驱动修复，同时完整保留本仓 AB1 双槽安全、`bridger` eBPF 与 8 ms 三态原子 NPU A-MSDU 老化状态机。

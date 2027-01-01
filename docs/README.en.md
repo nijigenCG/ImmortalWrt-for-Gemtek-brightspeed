@@ -6,7 +6,8 @@ Use the [flash layout checks](../README.en.md#flashing) to choose an image. For 
 
 ## Pure-AP reports
 
-- [Latest production · 20261230-f1eb1e5d YYH 261227 absorption, comparison & cool re-test](XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md)
+- [Latest production · 20270101-ab4b55cd WA StaRec PsCtrl fix & regression report](XR1710G-20270101-ab4b55cd-WA-PS-MSDU.md)
+- [Previous production · 20261230-f1eb1e5d YYH 261227 absorption, comparison & cool re-test](XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md)
 - [Previous production · 749c083d 52 runs, latency, reboots and open targets](XR1710G-749c083d.en.md)
 - [8 ms idle release v2 · timer states and latency control](XR1710G-20261227-749c083d-NPU-AMSDU-AGEOUT-V2.md)
 - [Idle release v1 · why some aggregates span polls](XR1710G-20261227-21d922f5-NPU-AMSDU-AGEOUT.md)

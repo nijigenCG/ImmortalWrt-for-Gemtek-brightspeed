@@ -21,19 +21,20 @@ This build turns the **Gemtek / Brightspeed XR1710G** into a tri-band Wi-Fi 7 ac
 
 The AN7581 bridges two 10 GbE ports and MT7996 Wi-Fi through NPU/PPE and `bridger`. The Pure-AP profile includes LuCI, SSH and diagnostic tools. It uses Linux 6.18.60 and [1710-ap-only.config](1710-ap-only.config).
 
-[Upgrade and first login](#flashing) · [Latest Measurements](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md) · [Documentation](docs/README.en.md) · [Changes](CHANGELOG.en.md)
+[Upgrade and first login](#flashing) · [Latest Measurements](docs/XR1710G-20270101-ab4b55cd-WA-PS-MSDU.md) · [Documentation](docs/README.en.md) · [Changes](CHANGELOG.en.md)
 
-## Firmware downloads (`20261230-f1eb1e5d-absorb-yyh`)
+## Firmware downloads (`20270101-ab4b55cd-wa-ps-msdu`)
 
-Prebuilt images and checksums are published on [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases). **[Check your layout before downloading](#flashing).** Neither file is a factory installer. *(Note: `20261230-f1eb1e5d-absorb-yyh` completed 24 same-day comparison runs, production promotion on Slot A, and 12 cool-state production re-test runs; `20261228-86bd24c7` remains withdrawn.)*
+Prebuilt images and checksums are published on [Releases](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases). **[Check your layout before downloading](#flashing).** Neither file is a factory installer. *(Note: `20270101-ab4b55cd-wa-ps-msdu` completed monotonic threshold sweep, cold-boot WA SRAM verification, production promotion on Slot B, and full steady/scan/UL regression re-tests; `20261228-86bd24c7` remains withdrawn.)*
 
 | Bootloader | Current Release | Format & SHA-256 |
 | :--- | :--- | :--- |
-| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20261230-f1eb1e5d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20261230-f1eb1e5d) | Ed25519-signed dual-slot production bundle (MT7996 RV32 WM overlays, NPU 56 KiB / 16K tokens, dual-PPE MTU, 10/10 boots 0 `TXFREE`/AER)<br>`.tar`: `8e5fda5f711402da70c1947ca98082f00e506faae61637dc57b45f49d1394226` |
+| **Existing A/B layout**<br>Requires [`XR1710G-AB-Uboot v1.0.0`](https://github.com/nijigenCG/XR1710G-AB-Uboot/releases/tag/v1.0.0) | [`xr1710g-pure-ap-ab-20270101-ab4b55cd`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-ab-20270101-ab4b55cd) | Ed25519-signed dual-slot production bundle (native `MCU_WA_EXT_CMD(0x0f)` `128→2048` WA PS MSDU fix on top of `f1eb1e5d`; 0 `TXFREE`/AER)<br>`.tar`: `ab23482925c202af613d0aafdb2ba3a10f9c396f4a672fc6dffd135ad94b8775` |
 | **Compatible single-slot `gemtek,xr1710g`** | [`xr1710g-pure-ap-20261227-749c083d`](https://github.com/nijigenCG/ImmortalWrt-for-Gemtek-brightspeed/releases/tag/xr1710g-pure-ap-20261227-749c083d) | Standard `squashfs-sysupgrade.itb` (`20261230-f1eb1e5d` single-slot `.itb` not built separately; single-slot units stay on `749c083d`)<br>`.itb`: `c24b25e6c4988c35051441b48ea68e078d03aa9133c2474d8a818068f50fc90f` |
 
 ## What improved
 
+- **Eliminates MT7996 WA `StaRec PsCtrl` (`TXFREE STAT=2`) burst drops under NPU offload (`20270101-ab4b55cd-wa-ps-msdu`).** Uses WA's native `MCU_WA_EXT_CMD(0x0f)` to raise the per-PS-STA MSDU cap from `128` to `2048` when Airoha NPU offload is active (zero WA binary patching; caps any deeply sleeping STA to ≤27% of the 7,592-page PLE HIF pool). Eliminates scan-window drops (`10,240–15,788 → 0`, `-100%`), lifts 6 GHz scan throughput **`+16.38%–+28.40%`** (`min_1s` **`+71.2%–+141.5%`**, `retx/GiB` **`-69.5%–-82.6%`**), and maintains `3,528–3,567 Mbps` steady 6 GHz DL and `1,954.30 Mbps` 6 GHz UL (`+7.66%`). [Verification report](docs/XR1710G-20270101-ab4b55cd-WA-PS-MSDU.md)
 - **Absorbed YYH 261227 wireless/NPU/WM stack and eliminated boot-time `TXFREE` & NPU overrun (`20261230-f1eb1e5d-absorb-yyh`).** Added the MT7996 RV32IMAC 4-overlay WM framework (`bf_muru`/`rro_ba_fix`/`pp_ctrl_guard`/`dpd_restore_fix`), AN7581 `npu-txbufid` 26→56 KiB overrun fix, 16,384 NPU HW token pool, dual-PPE egress MTU, and 12 `mt76` patches. Same-day testing lifted 6 GHz DL from `3,315.08` to **`3,630.26 Mbps` (`+9.51%`)** while eliminating `1.65 Gbps` mid-stream dips, boosted 5 GHz UL to **`1,403.06–1,508.70 Mbps` (`+15.35%–+24.04%`, retries `-41%` to `-54%`)**, raised cool-state 6 GHz UL to **`2,115.53 Mbps` (`+11.21%`, retries `-56%`)**, and logged **0 `mt7996_mac_tx_free`** across 10/10 boots. [Full report](docs/XR1710G-20261230-f1eb1e5d-ABSORB-YYH.md)
 - **Fewer long stalls under load (`20261227-749c083d`, retained).** With the 8 ms 3-state atomic NPU A-MSDU idle timer enabled, same-boot on/off A/B/A under ~1.6 Gbps background upload cut pre-write `TCP_NODELAY` P95 from **348.07 to 34.69 ms** (`119/300 → 0/300 >100 ms`). [Method and limits](docs/XR1710G-749c083d.en.md)
 - **Earlier IRQ, RX mask, and NAPI affinity gains** remain carried forward in this baseline. [Historical tests](docs/README.en.md)
@@ -87,7 +88,7 @@ First-time A/B migration requires serial access, a secondary bootloader and UBI 
 - **SSH** users can upload the intact bundle to `/tmp/` and verify its signature, target and version:
 
 ```sh
-bundle=/tmp/immortalwrt-nijigencg-20261230-f1eb1e5d-absorb-yyh-pure-ap-xr1710g-ab1.tar
+bundle=/tmp/immortalwrt-nijigencg-20270101-ab4b55cd-wa-ps-msdu-pure-ap-xr1710g-ab1.tar
 sha256sum "$bundle"
 xr-ab verify "$bundle"
 ```
