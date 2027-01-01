@@ -1,0 +1,30 @@
+Subject: [PATCH] net: airoha: enumerate TX queue aliases directly
+
+共享发送环恢复时，原代码遍历全部队列。
+硬件环使用取模映射。
+按环号和环数步长枚举别名。
+当前 32 个硬件环、36 个软件队列。
+每个相关设备只需遍历 1 至 2 个。
+
+匹配集合、顺序、原锁与恢复条件不变。
+PON 通知及调用次数不变。
+仅软件发送拥塞恢复，不改变队列策略。
+不影响硬件卸载机制，未实机测速。
+
+---
+--- a/drivers/net/ethernet/airoha/airoha_eth.c
++++ b/drivers/net/ethernet/airoha/airoha_eth.c
+@@ -1342,10 +1342,9 @@
+ 				continue;
+ 
+ 			netdev = netdev_from_priv(dev);
+-			for (j = 0; j < netdev->num_tx_queues; j++) {
+-				if (airoha_qdma_get_txq(qdma, j) != qid)
+-					continue;
+-
++			/* Invert the modulo mapping in airoha_qdma_get_txq(). */
++			for (j = qid; j < netdev->num_tx_queues;
++			     j += ARRAY_SIZE(qdma->q_tx)) {
+ 				netif_wake_subqueue(netdev, j);
+ 
+ 			if (test_bit(AIROHA_DEV_F_PON, &dev->flags) &&
