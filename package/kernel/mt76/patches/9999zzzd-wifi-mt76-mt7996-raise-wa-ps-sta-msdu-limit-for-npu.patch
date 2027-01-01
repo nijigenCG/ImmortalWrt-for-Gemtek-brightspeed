@@ -1,0 +1,77 @@
+From: AIO <aio@AIOdeMac-Mini.local>
+Date: Thu, 1 Jan 2027 19:50:00 +0800
+Subject: [PATCH] wifi: mt76: mt7996: raise WA per-PS-STA MSDU limit for NPU offload
+
+Under Airoha NPU + PPE hardware TX offload, mac80211 software power-save
+buffering is bypassed and unicast traffic flows directly from PPE/NPU into
+MT7996 WA and PLE at up to 3.7 Gbps (~310k MSDU/s).
+
+MT7996 WA defaults g_u4PerPsStaMaxMsduNum to 128 MSDUs (~0.4-1.0 ms of
+airtime at 1.5-3.7 Gbps). Whenever an active high-rate client briefly sets
+PM=1 (e.g., 10-40 ms off-channel background scan or micro-sleep), WA's
+StaRec PsCtrl path discards thousands of queued frames with TXFREE STAT=2,
+collapsing TCP cwnd and severely degrading throughput.
+
+Program MT7996 WA's native MCU_WA_EXT_CMD(0x0f) during firmware init (both
+cold boot and L2 SER recovery) to raise the per-PS-STA MSDU cap to 2048
+when Airoha NPU offload is active. This eliminates transient PM=1 drops
+while keeping any single sleeping station bounded to 2048 frames (~27% of
+the 7592-page PLE HIF pool).
+
+Signed-off-by: AIO <aio@AIOdeMac-Mini.local>
+---
+--- a/mt76_connac_mcu.h
++++ b/mt76_connac_mcu.h
+@@ -1267,6 +1267,7 @@ enum {
+ 	MCU_EXT_CMD_ID_RADIO_ON_OFF_CTRL = 0x05,
+ 	MCU_EXT_CMD_PM_STATE_CTRL = 0x07,
+ 	MCU_EXT_CMD_CHANNEL_SWITCH = 0x08,
++	MCU_EXT_CMD_WA_PS_MSDU_LIMIT = 0x0f,
+ 	MCU_EXT_CMD_SET_TX_POWER_CTRL = 0x11,
+ 	MCU_EXT_CMD_FW_LOG_2_HOST = 0x13,
+ 	MCU_EXT_CMD_TXBF_ACTION = 0x1e,
+--- a/mt7996/mcu.c
++++ b/mt7996/mcu.c
+@@ -4388,6 +4388,27 @@ static int mt7996_mcu_set_mwds(struct mt
+ 				 sizeof(req), false);
+ }
+ 
++/* Under Airoha NPU offload, mac80211 SW PS buffering is bypassed and WA's
++ * 128-MSDU default per-PS-STA cap (~0.4-1.0 ms at 1.5-3.7 Gbps) drops bursts
++ * during transient PM=1 micro-sleeps / off-channel scans. Cap at 2048 MSDUs
++ * (~27% of MT7996's 7592-page PLE HIF pool) via native MCU_WA_EXT_CMD(0x0f).
++ */
++#define MT7996_WA_PS_MSDU_NPU	2048
++
++static int mt7996_mcu_set_wa_ps_limit(struct mt7996_dev *dev, u16 max_msdu)
++{
++	struct {
++		__le16 per_ps_sta_max_msdu;
++		__le16 flush_thld_ps_total_msdu;
++	} __packed req = {
++		.per_ps_sta_max_msdu = cpu_to_le16(max_msdu),
++	};
++
++	return mt76_mcu_send_msg(&dev->mt76,
++				 MCU_WA_EXT_CMD(WA_PS_MSDU_LIMIT),
++				 &req, sizeof(req), false);
++}
++
+ static void mt7996_add_rx_airtime_tlv(struct sk_buff *skb, u8 band_idx)
+ {
+ 	struct vow_rx_airtime *req;
+@@ -4465,6 +4486,14 @@ int mt7996_mcu_init_firmware(struct mt79
+ 		ret = mt7996_mcu_set_mwds(dev, 1);
+ 		if (ret)
+ 			return ret;
++
++		if (is_mt7996(&dev->mt76) &&
++		    mt76_npu_device_active(&dev->mt76)) {
++			ret = mt7996_mcu_set_wa_ps_limit(dev,
++							 MT7996_WA_PS_MSDU_NPU);
++			if (ret)
++				return ret;
++		}
+ 	}
+ 
+ 	ret = mt7996_mcu_init_rx_airtime(dev);
